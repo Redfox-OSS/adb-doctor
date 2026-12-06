@@ -1,92 +1,88 @@
 # adb-doctor
 
-A one-click troubleshooter for Android **wireless debugging** (adb over Wi-Fi) on macOS. It comes as a shell script and as an Android Studio plugin. Both run the same checks.
+One click to get an Android phone connected over **wireless debugging** (adb over Wi-Fi) on macOS. It ships as an
+Android Studio plugin (**ADB Wi-Fi Doctor**) and as a terminal script, and both run the same checks.
 
-It finds where the chain breaks, fixes what it safely can, and tells you the one thing to do next:
+When a phone won't connect, press **Run Doctor**. It works through the usual causes in order, fixes what it can, and
+when only you can act (pairing, a setting on the phone, a macOS permission) it shows a button that does exactly that.
 
-| # | Check | What it does |
-|---|-------|--------------|
-| 1 | adb binary | Finds adb (PATH, `$ANDROID_HOME`, `~/Library/Android/sdk`). Warns if it is older than platform-tools 30, or if several adb versions are installed (they keep killing each other's server). |
-| 2 | adb server | Detects a hung server and offers to restart it. |
-| 3 | Known devices | Stops here if a Wi-Fi device is already `device`. Handles `offline` (reconnect) and `unauthorized` (accept the prompt or revoke and re-pair). |
-| 4 | mDNS discovery | Runs `adb mdns check` and `adb mdns services`. If adb sees nothing, it asks macOS Bonjour (`dns-sd`) directly. If Bonjour sees the phone and adb doesn't, adb's discovery is stale: it restarts the server and connects to the address Bonjour resolved. |
-| 5 | Connect | `adb connect` to the advertised port. On failure it probes the port: open means the **pairing is lost**, refused means the port changed, and a timeout means the network is dropping traffic. |
-| 6 | Pairing | Walks you through `adb pair`. The pairing IP:port is pre-filled when the phone's pairing dialog is open. The 6-digit code is typed by you, sent to adb on stdin and never stored or logged. |
-| 7 | Network | Checks the Mac's Wi-Fi IP and SSID, compares the phone's subnet with the Mac's, pings the phone, and looks for a VPN and the macOS firewall. |
-| 8 | Local Network permission | Points you to System Settings › Privacy & Security › Local Network. macOS gives scripts no way to read this setting. |
-| 9 | Router | Points you to client (AP) isolation. |
-| 10 | USB fallback | `adb tcpip 5555` and `adb connect` for a phone on a cable. |
+## Install the plugin
 
-## Script
+1. Download `adb-wifi-doctor-x.y.z.zip` from the [latest release](https://github.com/Redfox-OSS/adb-doctor/releases),
+   or build it yourself (see [Maintaining](docs/MAINTAINING.md)).
+2. In Android Studio, go to **Settings › Plugins › ⚙ › Install Plugin from Disk…**, pick the zip, and restart Studio.
 
-```bash
-chmod +x adb-doctor.sh
-```
+It works with Android Studio 2024.3 and newer, on macOS.
+
+## Use it
+
+Open **ADB Wi-Fi Doctor** from the right-hand tool window bar (the phone with Wi-Fi waves), or go to
+**Tools › ADB Wi-Fi Doctor**.
+
+- **Run Doctor** finds the problem and fixes it. It can restart the adb server and connect phones.
+- **Check Only** runs the same checks and changes nothing.
+- **Needs you** appears when the doctor can't finish alone. For example, "Pair…" opens a form with the phone's address
+  already filled in; you type the 6-digit code from the phone.
+- **Devices** lists every phone that is connected (Wi-Fi or USB) and every phone that can be connected. Each row has a
+  Connect, Pair, Reconnect, Disconnect or Switch to Wi-Fi button. It refreshes every few seconds.
+- The **⋮** menu has the manual tools: Pair with code, Connect by IP (for routers that block discovery), Restart adb
+  server, Switch USB phone to Wi-Fi, Local Network settings, and Copy report.
+
+The pairing code is masked, passed to adb once through stdin, and cleared. It is never stored or logged.
+
+## What it checks
+
+1. **adb**: is it installed, recent enough (platform-tools 30+), and is there only one version? Two versions keep
+   killing each other's server.
+2. **adb server**: does it answer? If it hangs, the doctor restarts it and names whatever holds port 5037.
+3. **Known devices**: connected, offline (it reconnects) or unauthorized (accept the prompt on the phone).
+4. **Wi-Fi discovery**: `adb mdns`. If adb sees nothing, it asks macOS Bonjour directly. If Bonjour sees the phone,
+   adb's discovery is stale, so the doctor restarts adb and connects to the address Bonjour resolved.
+5. **Connect**: connects every advertised phone. When that fails it probes the port: open means the pairing is lost,
+   refused means the port changed, and no reply means the network is dropping traffic.
+6. **Pairing**: when the pairing is lost, it asks you to pair, pre-filled from the phone's pairing screen.
+7. **Network**: is the phone on the Mac's subnet? It also checks ping, a VPN, and the macOS firewall.
+8. **macOS Local Network permission**: sends you to the setting. macOS gives no way to read it.
+9. **Router**: points you to client isolation.
+10. **USB fallback**: `adb tcpip 5555` for a phone on a cable.
+
+## The terminal script
 
 ```bash
 ./adb-doctor.sh
 ```
 
-With no arguments you get the interactive menu, which asks before each fix. Other commands:
+```bash
+./adb-doctor.sh diagnose --fix
+```
+
+The first opens the interactive menu, which asks before each fix. The second runs the same checks without a menu and
+applies the safe fixes. Other commands:
 
 ```text
-adb-doctor.sh diagnose          read-only report; changes nothing (exit 0 = connected, 1 = problem, 2 = no adb)
-adb-doctor.sh diagnose --fix    same, and applies safe fixes (restart adb server, adb connect)
-adb-doctor.sh restart           adb kill-server + start-server
-adb-doctor.sh connect [IP:PORT] connect to the advertised device or the given address
-adb-doctor.sh pair [IP:PORT]    pair; prompts for the code (hidden input)
-adb-doctor.sh usb-to-wifi       switch a USB-connected phone to Wi-Fi on port 5555
-adb-doctor.sh services          list what adb's mDNS sees (tab-separated)
+adb-doctor.sh diagnose          read-only report (exit 0 = connected, 1 = problem, 2 = no adb)
+adb-doctor.sh devices           connected phones and phones advertising on Wi-Fi
+adb-doctor.sh connect [IP:PORT] connect to the advertised phone, or the given address
+adb-doctor.sh pair [IP:PORT]    pair; prompts for the code (hidden)
+adb-doctor.sh restart           restart the adb server
+adb-doctor.sh usb-to-wifi       switch a USB phone to Wi-Fi on port 5555
+adb-doctor.sh disconnect SERIAL
 ```
 
-Options: `--no-color`, `--yes` (accept every fix in the menu). Set `ADB_PATH=/path/to/adb` to choose a specific adb.
+Options: `--no-color`, `--yes`, `--machine` (the plugin's format, see [docs/PROTOCOL.md](docs/PROTOCOL.md)). Set
+`ADB_PATH` to use a specific adb.
 
-To have it on your PATH:
+Restarting the adb server drops **every** adb connection on the Mac for a moment. That is why `diagnose` changes
+nothing unless you add `--fix`.
 
-```bash
-ln -s "$PWD/adb-doctor.sh" /usr/local/bin/adb-doctor
-```
+## Tips
 
-Restarting the adb server drops **every** adb connection on the Mac for a moment, including running debug sessions and installs. That is why `diagnose` is read-only unless you add `--fix`.
+- Wireless debugging turns itself off when the phone changes Wi-Fi. Toggle it off and on, then run the doctor again.
+- Samsung: if USB commands do nothing, turn off **Settings › Security and privacy › Auto Blocker**.
 
-## Android Studio plugin
+## Contributing
 
-The plugin is in `plugin/`. It ships `adb-doctor.sh` inside the jar, so the IDE and the terminal always run the same checks.
-
-### Install
-
-1. Build the zip (or download it from a GitHub release):
-
-   ```bash
-   cd plugin && JAVA_HOME="$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew buildPlugin
-   ```
-
-   The zip is written to `plugin/build/distributions/adb-wifi-doctor-1.0.0.zip`.
-2. In Android Studio, go to **Settings › Plugins › ⚙ › Install Plugin from Disk…**, pick the zip, and restart when it asks.
-
-The build compiles against your local Android Studio install (`~/Applications/Android Studio.app` by default; pass `-PideLocalPath=...` for another location), so nothing large is downloaded. Use Studio's own JBR as `JAVA_HOME`, because recent Studio builds need Java 25 to compile against. The plugin targets build 243 (2024.3) and newer.
-
-### Use
-
-- **Tools › ADB Wi-Fi Doctor › Diagnose**: opens the tool window and runs the read-only check.
-- The **ADB Wi-Fi Doctor** tool window (bottom right) has these buttons:
-  - **Diagnose**: read-only check.
-  - **Diagnose and Fix**: the check, plus the safe fixes.
-  - **Restart adb Server**: asks first, because it drops all adb connections.
-  - **Connect…**: pre-filled with the advertised address.
-  - **Pair with Code…**: the IP:port is pre-filled when the phone's pairing dialog is open. The code field is masked and cleared after use.
-  - **USB to Wi-Fi**: `adb tcpip 5555` and connect for a phone on a cable.
-  - **Open Local Network Settings**.
-
-To try changes without touching your installed Studio, run `./gradlew runIde`. It opens a sandboxed Studio on this folder.
-
-## The usual failure, step by step
-
-1. The phone disappears from Studio, and `adb devices` and `adb mdns services` are both empty. adb's discovery has gone stale: **Diagnose and Fix** restarts the server.
-2. The phone shows up in mDNS, but `adb connect` says "failed to connect", while the port answers. The pairing was lost.
-3. On the phone, go to **Wireless debugging › Pair device with pairing code**. Then use **Pair with Code…** and type the 6 digits. The doctor pairs and then connects.
-
-Samsung: if USB commands do nothing, turn off **Settings › Security and privacy › Auto Blocker**.
+See [docs/MAINTAINING.md](docs/MAINTAINING.md) for the layout, tests, how to add a check, and releases.
 
 ## License
 
