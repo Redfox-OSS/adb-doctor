@@ -17,10 +17,10 @@ publishes it automatically.
 
 3. Go to <https://plugins.jetbrains.com/plugin/add> and fill in the form:
    - **Plugin file**: `plugin/build/distributions/adb-wifi-doctor-<version>.zip`
-   - **License**: GPL-3.0 (the license in this repo). If the source moves to a private repo, pick a license that
-     matches how you want to distribute it.
+   - **License**: GPL-3.0 (the license in this repo).
    - **Tags**: Android, Tools Integration
-   - **Source code / Issue tracker URL**: the public repo
+   - **Source code**: <https://github.com/Redfox-OSS/adb-doctor>
+   - **Issue tracker**: <https://github.com/Redfox-OSS/adb-doctor/issues>
 4. Submit. JetBrains reviews the first version by hand, usually within 2 working days. You get an email when it's
    approved.
 5. On the plugin's page, under **Edit › Media**, add the screenshots from `docs/images/`.
