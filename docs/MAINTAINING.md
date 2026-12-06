@@ -66,19 +66,8 @@ JBR: `export JAVA_HOME="$HOME/Applications/Android Studio.app/Contents/jbr/Conte
 
 ## Releasing
 
-1. Bump `pluginVersion` in `plugin/gradle.properties` and `VERSION` in `adb-doctor.sh`. Use semver: a new check or
-   button is minor, a fix is patch.
-2. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD`, add a new empty Unreleased section, and
-   update the links at the bottom.
-3. Commit, then tag and push:
-
-   ```bash
-   git tag vX.Y.Z && git push origin main vX.Y.Z
-   ```
-
-   The Release workflow tests, builds, and attaches the zip and the script to a GitHub release, with that version's
-   changelog as the notes.
-4. To update Studio, use Settings › Plugins › ⚙ › Install Plugin from Disk… and pick the new zip.
+Follow [RELEASING.md](RELEASING.md). It covers the version bump, tests, tagging, the Release workflow that
+publishes to Marketplace and GitHub, verification, and recovery.
 
 ## Compatibility
 

@@ -1,5 +1,8 @@
 # Publishing to JetBrains Marketplace
 
+> **Done on 2026-12-06.** The plugin is listed (Marketplace id 37118) and all four CI secrets are set. For releases
+> use [RELEASING.md](RELEASING.md); this page is the record of the one-time setup.
+
 The plugin is listed on JetBrains Marketplace, so people install it from **Settings › Plugins › Marketplace** in
 Android Studio or any IntelliJ IDE. The first version must be uploaded by hand. After that, pushing a `vX.Y.Z` tag
 publishes it automatically.
@@ -23,7 +26,7 @@ publishes it automatically.
    - **Issue tracker**: <https://github.com/Redfox-OSS/adb-doctor/issues>
 4. Submit. JetBrains reviews the first version by hand, usually within 2 working days. You get an email when it's
    approved.
-5. On the plugin's page, under **Edit › Media**, add the screenshots from `docs/images/`.
+5. On the plugin's page, under **Edit › Media**, add the screenshots from `docs/marketplace/`.
 
 The plugin ID (`com.redfox.adbdoctor`) and the name are permanent once approved.
 
@@ -35,19 +38,8 @@ Marketplace wants signed plugins. Create a key pair once and keep the private ke
 mkdir -p ~/.adb-doctor-signing && cd ~/.adb-doctor-signing
 ```
 
-```bash
-openssl genpkey -aes-256-cbc -algorithm RSA -out private_encrypted.pem -pkeyopt rsa_keygen_bits:4096
-```
-
-```bash
-openssl rsa -in private_encrypted.pem -out private.pem
-```
-
-```bash
-openssl req -key private.pem -new -x509 -days 3650 -out chain.crt
-```
-
-The first command asks for a password: that is `PRIVATE_KEY_PASSWORD`.
+The exact commands are in [RELEASING.md › Secrets](RELEASING.md#secrets). They make an encrypted 4096-bit key
+(`private_encrypted.pem`), its password (`password.txt`) and a 10-year certificate (`chain.crt`).
 
 ### 3. Marketplace token
 
@@ -60,8 +52,8 @@ In the source repo, go to **Settings › Secrets and variables › Actions** and
 | Secret | Value |
 |--------|-------|
 | `CERTIFICATE_CHAIN` | contents of `chain.crt` |
-| `PRIVATE_KEY` | contents of `private.pem` |
-| `PRIVATE_KEY_PASSWORD` | the password from step 2 |
+| `PRIVATE_KEY` | contents of `private_encrypted.pem` |
+| `PRIVATE_KEY_PASSWORD` | contents of `password.txt` |
 | `PUBLISH_TOKEN` | the token from step 3 |
 
 Or set them from a terminal:
@@ -71,22 +63,22 @@ gh secret set CERTIFICATE_CHAIN < ~/.adb-doctor-signing/chain.crt
 ```
 
 ```bash
-gh secret set PRIVATE_KEY < ~/.adb-doctor-signing/private.pem
+gh secret set PRIVATE_KEY < ~/.adb-doctor-signing/private_encrypted.pem
 ```
 
 ```bash
-gh secret set PRIVATE_KEY_PASSWORD
+gh secret set PRIVATE_KEY_PASSWORD < ~/.adb-doctor-signing/password.txt
 ```
 
 ```bash
 gh secret set PUBLISH_TOKEN
 ```
 
-The last two prompt for the value, so it never lands in your shell history.
+The last one prompts for the token, so it never lands in your shell history.
 
 ## Every release
 
-Follow **Releasing** in [MAINTAINING.md](MAINTAINING.md): bump the version, update `CHANGELOG.md`, then tag
+Follow [RELEASING.md](RELEASING.md): bump the version, update `CHANGELOG.md`, then tag
 `vX.Y.Z` and push. The Release workflow then:
 - tests and verifies the plugin,
 - signs it and uploads it to Marketplace,
