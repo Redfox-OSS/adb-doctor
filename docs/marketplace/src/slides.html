@@ -1,0 +1,80 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  :root { --green:#3DDC84; --deep:#0B3D2A; --ink:#F2F7F4; --muted:#9FB3A8; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:2560px; height:1600px; overflow:hidden; }
+  body { font-family:-apple-system,"SF Pro Display",system-ui,sans-serif; color:var(--ink); background:#050B08;
+         -webkit-font-smoothing:antialiased; }
+  .stage { position:relative; width:100%; height:100%; overflow:hidden;
+    background:
+      radial-gradient(1100px 900px at 78% 55%, rgba(61,220,132,.22), transparent 70%),
+      radial-gradient(900px 700px at 8% 0%, rgba(61,220,132,.10), transparent 70%),
+      linear-gradient(160deg,#07150F 0%,#050B08 55%,#030705 100%); }
+  .grid { position:absolute; inset:0; opacity:.5;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:80px 80px;
+    -webkit-mask-image:radial-gradient(1400px 1000px at 70% 50%,#000 20%,transparent 80%); }
+  .copy { position:absolute; left:180px; top:0; bottom:0; width:1000px; display:flex; flex-direction:column;
+          justify-content:center; gap:44px; }
+  .brand { display:flex; align-items:center; gap:24px; font-size:34px; font-weight:600; letter-spacing:.2px; color:var(--muted); }
+  .brand img { width:72px; height:72px; border-radius:16px; box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 40px rgba(61,220,132,.25); }
+  h1 { font-size:112px; line-height:1.04; font-weight:700; letter-spacing:-3.5px; }
+  h1 em { font-style:normal; color:var(--green); }
+  p.sub { font-size:42px; line-height:1.42; color:var(--muted); font-weight:400; max-width:900px; }
+  .chips { display:flex; flex-wrap:wrap; gap:18px; }
+  .chip { font-size:30px; font-weight:500; padding:16px 28px; border-radius:999px; color:var(--ink);
+          background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.10); }
+  .chip b { color:var(--green); font-weight:600; margin-right:10px; }
+  .shot { position:absolute; border-radius:28px; overflow:hidden;
+          box-shadow:0 0 0 2px rgba(255,255,255,.09), 0 60px 140px rgba(0,0,0,.65), 0 0 160px rgba(61,220,132,.12); }
+  .shot img { display:block; width:100%; }
+  .slide { display:none; width:100%; height:100%; } .slide.on { display:block; }
+</style></head>
+<body>
+<!-- 1: cover -->
+<div class="slide" id="s1"><div class="stage"><div class="grid"></div>
+  <div class="copy">
+    <div class="brand"><img src="logo.svg">ADB Wi-Fi Doctor</div>
+    <h1>Wireless debugging,<br><em>fixed in one click.</em></h1>
+    <p class="sub">Finds why your phone won't connect to adb over Wi&#8209;Fi, fixes what it can, and tells you the one thing to do when it can't.</p>
+    <div class="chips"><span class="chip">macOS</span><span class="chip">Windows</span><span class="chip">Linux</span><span class="chip">Free &amp; open source</span></div>
+  </div>
+  <div class="shot" style="left:1330px;top:150px;width:700px;transform:rotate(-3deg);opacity:.92"><img src="../../images/needs-you.png"></div>
+  <div class="shot" style="left:1700px;top:230px;width:700px;"><img src="../../images/connected.png"></div>
+</div></div>
+
+<!-- 2: diagnosis -->
+<div class="slide" id="s2"><div class="stage"><div class="grid"></div>
+  <div class="copy">
+    <div class="brand"><img src="logo.svg">ADB Wi-Fi Doctor</div>
+    <h1>Every check,<br><em>in the right order.</em></h1>
+    <p class="sub">adb, the server, Wi&#8209;Fi discovery, pairing, network, VPN, firewall and OS permissions. One press, a plain answer for each.</p>
+    <div class="chips"><span class="chip"><b>✓</b>mDNS discovery</span><span class="chip"><b>✓</b>Lost pairing</span><span class="chip"><b>✓</b>VPN &amp; subnet</span><span class="chip"><b>✓</b>Firewall</span></div>
+  </div>
+  <div class="shot" style="left:1520px;top:95px;width:860px;"><img src="../../images/connected.png"></div>
+</div></div>
+
+<!-- 3: needs you -->
+<div class="slide" id="s3"><div class="stage"><div class="grid"></div>
+  <div class="copy">
+    <div class="brand"><img src="logo.svg">ADB Wi-Fi Doctor</div>
+    <h1>Fixes what it can.<br><em>Asks when it must.</em></h1>
+    <p class="sub">Re-pair with the code on the phone, open the exact settings page, or move a USB phone to Wi&#8209;Fi. Each is one button.</p>
+    <div class="chips"><span class="chip"><b>→</b>Pair</span><span class="chip"><b>→</b>Open Settings</span><span class="chip"><b>→</b>Switch to Wi&#8209;Fi</span><span class="chip"><b>→</b>Connect by IP</span></div>
+  </div>
+  <div class="shot" style="left:1560px;top:90px;width:820px;"><img src="../../images/needs-you.png"></div>
+</div></div>
+
+<!-- 4: report -->
+<div class="slide" id="s4"><div class="stage"><div class="grid"></div>
+  <div class="copy" style="width:900px">
+    <div class="brand"><img src="logo.svg">ADB Wi-Fi Doctor</div>
+    <h1>Still stuck?<br><em>Report it, privately.</em></h1>
+    <p class="sub">The report holds no user name, Wi-Fi name or serial numbers. You see every line before it's sent.</p>
+    <div class="chips"><span class="chip"><b>✓</b>Anonymised</span><span class="chip"><b>✓</b>Editable</span><span class="chip"><b>✓</b>Copy or mail</span></div>
+  </div>
+  <div class="shot" style="left:1240px;top:210px;width:1160px;border-radius:24px"><img src="../../images/report-a-problem.png"></div>
+</div></div>
+</body></html>
