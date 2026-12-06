@@ -1,30 +1,37 @@
 #!/bin/bash
 # adb-doctor: troubleshoot Android wireless debugging (adb over Wi-Fi) on macOS.
 #
-#   adb-doctor.sh                 interactive menu
-#   adb-doctor.sh diagnose        walk every check, report, change nothing
-#   adb-doctor.sh diagnose --fix  same, but apply safe fixes (restart adb server, adb connect)
-#   adb-doctor.sh restart         restart the adb server
-#   adb-doctor.sh connect [HOST:PORT]
-#   adb-doctor.sh pair [HOST:PORT]  pairing code is read from the terminal / stdin, never stored
-#   adb-doctor.sh usb-to-wifi     switch a USB-connected phone to adb over Wi-Fi (adb tcpip 5555)
-#   adb-doctor.sh services        list mDNS services adb can see (machine-readable)
+#   adb-doctor.sh                   interactive menu
+#   adb-doctor.sh diagnose          walk every check, report, change nothing
+#   adb-doctor.sh diagnose --fix    same, and apply safe fixes (restart adb server, reconnect, connect)
+#   adb-doctor.sh devices           connected devices and devices advertising on Wi-Fi
+#   adb-doctor.sh restart           restart the adb server
+#   adb-doctor.sh connect [IP:PORT] connect to the advertised device, or the given address
+#   adb-doctor.sh pair [IP:PORT]    pair; the 6-digit code is read from the terminal or stdin, never stored
+#   adb-doctor.sh usb-to-wifi       switch a USB-connected phone to adb over Wi-Fi (adb tcpip 5555)
+#   adb-doctor.sh disconnect SERIAL disconnect one Wi-Fi device
 #
-# Options: --no-color, --yes (assume yes for fixes in the menu), -h/--help
+# Options: --machine (tab-separated @@ lines for the Android Studio plugin, see docs/PROTOCOL.md),
+#          --no-color, --yes (accept every fix in the menu), --version, -h/--help
 # Exit codes for diagnose: 0 a Wi-Fi device is connected, 1 problem found, 2 adb missing.
 
 set -u
 
-VERSION="1.0.0"
+VERSION="2.0.0"
 MIN_ADB_MAJOR=30   # adb pair / mdns need platform-tools 30+
 TCP_PORT=5555
 
-# ---------- output ----------
+# ---------- options that shape output ----------
+MACHINE=0
 USE_COLOR=1
 [ -t 1 ] || USE_COLOR=0
 [ -n "${NO_COLOR:-}" ] && USE_COLOR=0
-[ -n "${ADB_DOCTOR_COLOR:-}" ] && USE_COLOR=1   # the IDE console renders ANSI colours
-for a in "$@"; do [ "$a" = "--no-color" ] && USE_COLOR=0; done
+for a in "$@"; do
+  case "$a" in
+    --no-color) USE_COLOR=0 ;;
+    --machine) MACHINE=1; USE_COLOR=0 ;;
+  esac
+done
 
 if [ "$USE_COLOR" = 1 ]; then
   C_OK=$'\033[32m'; C_BAD=$'\033[31m'; C_WARN=$'\033[33m'; C_INFO=$'\033[36m'; C_B=$'\033[1m'; C_0=$'\033[0m'
@@ -32,14 +39,36 @@ else
   C_OK=""; C_BAD=""; C_WARN=""; C_INFO=""; C_B=""; C_0=""
 fi
 
-ok()    { printf '%s[ OK ]%s %s\n' "$C_OK" "$C_0" "$*"; }
-bad()   { printf '%s[FAIL]%s %s\n' "$C_BAD" "$C_0" "$*"; }
-warn()  { printf '%s[WARN]%s %s\n' "$C_WARN" "$C_0" "$*"; }
-info()  { printf '%s[ .. ]%s %s\n' "$C_INFO" "$C_0" "$*"; }
-fixed() { printf '%s[FIXD]%s %s\n' "$C_OK" "$C_0" "$*"; }
-step()  { printf '\n%s== %s ==%s\n' "$C_B" "$*" "$C_0"; }
-next()  { printf '%s  -> %s%s\n' "$C_B" "$*" "$C_0"; }
-indent(){ sed 's/^/       /'; }
+# ---------- output ----------
+one_line() { printf '%s' "$*" | tr '\t\n' '  '; }
+emit() {   # emit LEVEL TEXT
+  if [ "$MACHINE" = 1 ]; then printf '@@log\t%s\t%s\n' "$1" "$(one_line "$2")"; return; fi
+  case "$1" in
+    ok)     printf '%s[ OK ]%s %s\n' "$C_OK" "$C_0" "$2" ;;
+    fail)   printf '%s[FAIL]%s %s\n' "$C_BAD" "$C_0" "$2" ;;
+    warn)   printf '%s[WARN]%s %s\n' "$C_WARN" "$C_0" "$2" ;;
+    info)   printf '%s[ .. ]%s %s\n' "$C_INFO" "$C_0" "$2" ;;
+    fixed)  printf '%s[FIXD]%s %s\n' "$C_OK" "$C_0" "$2" ;;
+    next)   printf '%s  -> %s%s\n' "$C_B" "$2" "$C_0" ;;
+    detail) printf '       %s\n' "$2" ;;
+  esac
+}
+ok()    { emit ok "$*"; }
+bad()   { emit fail "$*"; }
+warn()  { emit warn "$*"; }
+info()  { emit info "$*"; }
+fixed() { emit fixed "$*"; }
+next()  { emit next "$*"; }
+indent(){ local l; while IFS= read -r l; do [ -n "$l" ] && emit detail "$l"; done; }
+
+STEP_NO=0
+step() {   # step ID TITLE
+  STEP_NO=$((STEP_NO + 1))
+  if [ "$MACHINE" = 1 ]; then printf '@@step\t%s\t%s\n' "$1" "$2"
+  else printf '\n%s== %s. %s ==%s\n' "$C_B" "$STEP_NO" "$2" "$C_0"; fi
+}
+# A fix only the user (or the plugin's UI) can carry out. Humans get the hint from next().
+action() { [ "$MACHINE" = 1 ] && printf '@@action\t%s\t%s\n' "$1" "${2:-}"; return 0; }
 
 # Run a command with a timeout (macOS has no `timeout`): with_timeout SECS cmd...
 with_timeout() {
@@ -55,8 +84,11 @@ ASSUME_YES=0
 SERVER_RESTARTED=0
 CONNECT_SERVICES=""   # lines: name<TAB>ip:port
 PAIRING_SERVICES=""
-WIFI_DEVICES=""       # lines from `adb devices` for network serials
+WIFI_DEVICES=""       # `adb devices -l` lines for network serials
 USB_DEVICES=""
+NEEDS_PAIRING=0
+PAIR_HINT=""          # IP of a phone that needs pairing
+CONNECT_FAILED=0
 
 confirm() {
   # confirm "question" -> 0 yes / 1 no. Non-interactive: yes only with --fix.
@@ -89,10 +121,13 @@ adb_major() { "$1" version 2>/dev/null | sed -n 's/^Version \([0-9]*\)\..*/\1/p'
 refresh_devices() {
   local out
   out=$(adb_q devices -l) || return 1
+  printf '%s' "$out" | grep -q '^List of devices' || return 1
   WIFI_DEVICES=$(printf '%s\n' "$out" | sed '1d' | grep -v '^$' | grep -E '(_adb-tls-connect|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+)' || true)
-  USB_DEVICES=$(printf '%s\n' "$out" | sed '1d' | grep -v '^$' | grep ' usb:' || true)
+  USB_DEVICES=$(printf '%s\n' "$out" | sed '1d' | grep -v '^$' | grep -v '^\*' | grep -vE '(_adb-tls-connect|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+)' || true)
   return 0
 }
+
+wifi_connected() { printf '%s\n' "$WIFI_DEVICES" | awk '$2=="device"' | grep -q .; }
 
 refresh_services() {
   local out
@@ -101,8 +136,14 @@ refresh_services() {
   PAIRING_SERVICES=$(printf '%s\n' "$out" | awk '$2 ~ /_adb-tls-pairing/ {print $1"\t"$3}')
 }
 
+# Is a service instance (name, ip:port) already an adb device in the "device" state?
+service_connected() {
+  printf '%s\n' "$WIFI_DEVICES" | awk -v n="$1" -v a="$2" '$2=="device" && (index($1, n".")==1 || $1==a) {f=1} END {exit !f}'
+}
+
 # Is the phone advertising at all, independent of adb's own discovery? Uses macOS Bonjour.
 bonjour_sees() {
+  [ -n "${ADB_DOCTOR_TEST_BONJOUR+x}" ] && { printf '%s' "$ADB_DOCTOR_TEST_BONJOUR"; return; }   # tests
   local tmp; tmp=$(mktemp)
   dns-sd -B "$1" local. >"$tmp" 2>&1 &
   local pid=$!
@@ -114,6 +155,7 @@ bonjour_sees() {
 
 # Resolve a Bonjour instance to IP:port with dns-sd (works even when adb's discovery is stale).
 bonjour_resolve() {
+  [ -n "${ADB_DOCTOR_TEST_RESOLVE+x}" ] && { printf '%s' "$ADB_DOCTOR_TEST_RESOLVE"; return; }   # tests
   local tmp hostport host port ip; tmp=$(mktemp)
   dns-sd -L "$1" "$2" local. >"$tmp" 2>&1 & local pid=$!
   sleep 2; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
@@ -135,7 +177,7 @@ mac_ipv4s() {
 ip2int() { local IFS=.; set -- $1; echo $(( ($1<<24) + ($2<<16) + ($3<<8) + $4 )); }
 
 same_subnet_iface() {
-  # same_subnet_iface PHONE_IP -> prints iface/ip that shares the phone's subnet
+  # same_subnet_iface PHONE_IP -> prints the Mac interface and IP on the phone's subnet
   local phone; phone=$(ip2int "$1")
   mac_ipv4s | while read -r iface ip mask; do
     case "$mask" in 0x*) ;; *) continue ;; esac
@@ -146,6 +188,7 @@ same_subnet_iface() {
 
 tcp_probe() {
   # tcp_probe ip port -> open | refused | timeout
+  [ -n "${ADB_DOCTOR_TEST_PROBE:-}" ] && { echo "$ADB_DOCTOR_TEST_PROBE"; return; }   # tests
   local out
   out=$(nc -z -G 3 -w 3 "$1" "$2" 2>&1); local rc=$?
   if [ $rc = 0 ]; then echo open
@@ -155,7 +198,18 @@ tcp_probe() {
 
 first_service_addr() { printf '%s\n' "$1" | awk -F'\t' 'NF>=2{print $2; exit}'; }
 
-valid_hostport() { printf '%s' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$'; }
+valid_hostport() { printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{1,5}$'; }
+
+# Wait for adb's discovery to list a connect service (a fresh server needs a few seconds).
+await_services() {
+  local i
+  for i in 1 2 3 4; do
+    refresh_services
+    [ -n "$CONNECT_SERVICES" ] && return 0
+    sleep "${ADB_DOCTOR_TEST_WAIT:-2}"
+  done
+  return 1
+}
 
 # ---------- actions ----------
 do_restart() {
@@ -164,25 +218,44 @@ do_restart() {
   sleep 1
   if adb_q start-server | indent; then
     SERVER_RESTARTED=1
-    sleep 3   # give mDNS discovery time to repopulate
     fixed "adb server restarted"
     return 0
   fi
   bad "adb server did not start"; return 1
 }
 
-do_connect() {
+do_connect() {   # 0 connected, 3 refused/failed (see probe), 1 other
   local target="$1" out
   info "adb connect $target"
   out=$(ADB_TIMEOUT=15 adb_q connect "$target")
   printf '%s\n' "$out" | indent
   if printf '%s' "$out" | grep -qiE '^(connected to|already connected)'; then
     sleep 1; refresh_devices
-    if printf '%s\n' "$WIFI_DEVICES" | grep -q " device "; then fixed "Connected to $target"; return 0; fi
-    warn "adb says connected, but the device is not in the 'device' state yet"; return 1
+    if wifi_connected; then fixed "Connected to $target"; return 0; fi
+    warn "adb says connected, but the device is not ready yet (offline or unauthorized)"; return 1
   fi
-  if printf '%s' "$out" | grep -qiE 'failed to connect|refused|cannot connect'; then return 3; fi
+  if printf '%s' "$out" | grep -qiE 'failed to connect|refused|cannot connect|failed to authenticate'; then return 3; fi
   return 1
+}
+
+# Explains why `adb connect` failed and records what fixes it.
+explain_connect_failure() {
+  local target="$1" probe
+  probe=$(tcp_probe "${target%:*}" "${target#*:}")
+  case "$probe" in
+    open)
+      bad "$target answers, but refused this Mac: the pairing is lost (or was never made)"
+      next "Pair again: on the phone open Wireless debugging > Pair device with pairing code."
+      NEEDS_PAIRING=1; PAIR_HINT=${target%:*} ;;
+    refused)
+      bad "$target refused the connection: the port changed (wireless debugging was toggled or the phone rebooted)"
+      next "Restart the adb server to refresh the advertised port, or connect to the IP:port on the Wireless debugging screen."
+      action restart; action manual_connect "${target%:*}:" ;;
+    *)
+      bad "No reply from $target: something between the Mac and the phone drops the traffic"
+      next "See the network checks below (subnet, VPN, firewall, router client isolation)." ;;
+  esac
+  CONNECT_FAILED=1
 }
 
 do_pair() {
@@ -192,10 +265,12 @@ do_pair() {
     target=$(first_service_addr "$PAIRING_SERVICES")
     [ -n "$target" ] && info "Phone is advertising a pairing service at $target"
   fi
-  cat <<EOF
+  if [ "$MACHINE" = 0 ]; then
+    cat <<EOF
   On the phone: Settings > Developer options > Wireless debugging >
   "Pair device with pairing code". Keep that dialog open; it shows an IP:port and a 6-digit code.
 EOF
+  fi
   if [ -t 0 ]; then
     local entered
     printf '  Pairing IP:port%s: ' "${target:+ [$target]}"
@@ -211,20 +286,30 @@ EOF
   fi
   code=$(printf '%s' "$code" | tr -cd '0-9')
   if [ ${#code} -ne 6 ]; then bad "The pairing code must be 6 digits"; code=""; return 1; fi
+  info "adb pair $target"
   out=$(printf '%s\n' "$code" | ADB_TIMEOUT=20 adb_q pair "$target")
   code=""
   printf '%s\n' "$out" | sed 's/Enter pairing code: //' | indent
   if printf '%s' "$out" | grep -qi 'successfully paired'; then
     fixed "Paired with $target"
-    sleep 2; refresh_services
-    local c; c=$(first_service_addr "$CONNECT_SERVICES")
-    if [ -n "$c" ]; then do_connect "$c" && return 0; fi
-    refresh_devices
-    printf '%s\n' "$WIFI_DEVICES" | grep -q " device " && { ok "Device connected"; return 0; }
-    next "Paired. Now connect to the port shown on the Wireless debugging screen (not the pairing port): adb-doctor.sh connect IP:PORT"
+    # The phone advertises its connect port after pairing; adb usually auto-connects within seconds.
+    local i c
+    for i in 1 2 3 4 5; do
+      sleep 2; refresh_devices
+      wifi_connected && { ok "Device connected"; return 0; }
+      refresh_services
+      c=$(printf '%s\n' "$CONNECT_SERVICES" | awk -F'\t' -v ip="${target%:*}" 'index($2, ip":")==1 {print $2; exit}')
+      [ -n "$c" ] && { do_connect "$c" && return 0; break; }
+    done
+    next "Paired. Now connect to the IP:port on the Wireless debugging screen (not the pairing port)."
+    action manual_connect "${target%:*}:"
     return 0
   fi
-  bad "Pairing failed. The code expires when the dialog closes; open it again and use the fresh code."
+  if printf '%s' "$out" | grep -qiE 'wrong password|failed'; then
+    bad "Pairing failed: wrong or expired code. The code changes each time the pairing dialog opens."
+  else
+    bad "Pairing failed. Keep the phone's pairing dialog open and try again with the code it shows."
+  fi
   return 1
 }
 
@@ -249,7 +334,7 @@ do_usb_to_wifi() {
 
 # ---------- diagnosis ----------
 check_adb() {
-  step "1. adb binary"
+  step adb "adb binary"
   if ! find_adb; then
     bad "adb not found on PATH or in ~/Library/Android/sdk/platform-tools"
     next "Install Platform Tools: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Tools, or: brew install --cask android-platform-tools"
@@ -277,131 +362,155 @@ check_adb() {
 }
 
 check_server() {
-  step "2. adb server"
+  step server "adb server"
   if refresh_devices; then
     ok "adb server is responding"
     return 0
   fi
   bad "adb server did not answer within 10 s (stale or wedged)"
+  local holder; holder=$(lsof -nP -iTCP:5037 -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $1" (pid "$2")"}' | sort -u | tr '\n' ' ')
+  [ -n "$holder" ] && info "Port 5037 is held by: $holder"
   if confirm "Restart the adb server?"; then do_restart && refresh_devices && return 0; fi
-  next "Run: adb kill-server && adb start-server"
+  next "Restart the adb server (adb kill-server && adb start-server)."
+  action restart
   return 1
 }
 
 check_existing_devices() {
-  step "3. Devices adb already knows"
+  step devices "Devices adb already knows"
   if [ -z "$WIFI_DEVICES$USB_DEVICES" ]; then info "No devices attached"; return 1; fi
-  local line serial state rc=1
+  local line serial state model
   while IFS= read -r line; do
     [ -z "$line" ] && continue
     serial=$(echo "$line" | awk '{print $1}'); state=$(echo "$line" | awk '{print $2}')
+    model=$(echo "$line" | sed -n 's/.*model:\([^ ]*\).*/\1/p' | tr '_' ' ')
     case "$state" in
-      device)       ok "Wi-Fi device connected: $serial"; rc=0 ;;
-      offline)      warn "Wi-Fi device offline: $serial"
-                    next "Usually a stale connection after the phone slept or changed network."
+      device)       ok "Connected over Wi-Fi: ${model:-$serial}" ;;
+      offline)      warn "Offline over Wi-Fi: ${model:-$serial} (a stale connection after the phone slept or changed network)"
                     if confirm "Disconnect and reconnect $serial?"; then
                       adb_q disconnect "$serial" | indent; sleep 1
                       refresh_services
                       local c; c=$(first_service_addr "$CONNECT_SERVICES")
-                      [ -n "$c" ] && do_connect "$c" && rc=0
+                      if [ -n "$c" ]; then do_connect "$c" || true; fi
+                    else
+                      next "Disconnect it (adb disconnect $serial) and connect again."
+                      action reconnect "$serial"
                     fi ;;
-      unauthorized) bad "Wi-Fi device unauthorized: $serial"
-                    next "Unlock the phone and accept the 'Allow wireless debugging' prompt. If none appears: Developer options > Revoke USB debugging authorisations, then pair again." ;;
+      unauthorized) bad "Unauthorized over Wi-Fi: $serial"
+                    next "Unlock the phone and accept the 'Allow wireless debugging' prompt. If none appears: Developer options > Revoke USB debugging authorisations, then pair again."
+                    action pair "" ;;
       *)            warn "Wi-Fi device in state '$state': $serial" ;;
     esac
   done <<EOF
 $WIFI_DEVICES
 EOF
   if [ -n "$USB_DEVICES" ]; then
-    info "USB device(s) attached:"; printf '%s\n' "$USB_DEVICES" | indent
+    info "USB device(s) attached:"; printf '%s\n' "$USB_DEVICES" | awk '{print $1" "$2}' | indent
+    printf '%s\n' "$USB_DEVICES" | awk '$2=="unauthorized"' | grep -q . && \
+      next "A USB device is unauthorized: unlock it and accept the 'Allow USB debugging' prompt."
   fi
-  return $rc
+  wifi_connected
 }
 
 check_mdns() {
-  step "4. mDNS discovery"
+  step discovery "Wi-Fi discovery (mDNS)"
   local chk; chk=$(adb_q mdns check)
   if printf '%s' "$chk" | grep -qiE 'unavailable|error|not available'; then
     bad "adb's mDNS backend is unavailable: $chk"
     next "Restart the adb server; if it persists, update Platform Tools."
+    action restart
   else
     ok "adb mDNS backend: $chk"
   fi
-  refresh_services
-  # A freshly started server needs a moment to populate discovery.
-  [ -z "$CONNECT_SERVICES" ] && { sleep 2; refresh_services; }
-  if [ -n "$CONNECT_SERVICES" ]; then
-    ok "Phone advertises wireless debugging:"; printf '%s\n' "$CONNECT_SERVICES" | indent
+  if await_services; then
+    report_services
     return 0
   fi
-  [ -n "$PAIRING_SERVICES" ] && { info "A pairing service is visible (pairing dialog is open):"; printf '%s\n' "$PAIRING_SERVICES" | indent; }
+  [ -n "$PAIRING_SERVICES" ] && { info "A pairing service is visible (the phone's pairing dialog is open):"; printf '%s\n' "$PAIRING_SERVICES" | indent; }
 
-  warn "adb sees no _adb-tls-connect service"
+  warn "adb sees no phone advertising wireless debugging"
   info "Asking macOS Bonjour directly (3 s)..."
   local seen; seen=$(bonjour_sees _adb-tls-connect._tcp 3)
   if [ -n "$seen" ]; then
-    warn "macOS can see the phone ($seen) but adb cannot: adb's discovery is stale"
+    warn "macOS can see the phone ($(one_line "$seen")) but adb cannot: adb's discovery is stale"
     local first resolved; first=$(printf '%s\n' "$seen" | head -1)
     resolved=$(bonjour_resolve "$first" _adb-tls-connect._tcp)
     [ -n "$resolved" ] && info "Bonjour resolves it to $resolved"
     if [ "$SERVER_RESTARTED" = 0 ] && confirm "Restart the adb server to refresh discovery?"; then
-      do_restart; refresh_services
-      [ -n "$CONNECT_SERVICES" ] && { ok "Discovery is back:"; printf '%s\n' "$CONNECT_SERVICES" | indent; return 0; }
+      do_restart
+      if await_services; then fixed "Discovery is back"; report_services; return 0; fi
+    else
+      next "Restart the adb server to refresh discovery."
+      action restart
     fi
-    next "Run: adb kill-server && adb start-server"
     if [ -n "$resolved" ]; then
-      CONNECT_SERVICES=$(printf '%s\t%s' "$first" "$resolved"); return 0   # let step 5 try it directly
+      CONNECT_SERVICES=$(printf '%s\t%s' "$first" "$resolved"); return 0   # let the connect step try it directly
     fi
     return 1
   fi
   bad "Nothing on this network advertises wireless debugging"
-  next "On the phone: Developer options > Wireless debugging must be ON and show an IP. It turns itself off after a Wi-Fi change; toggle it off and on."
+  next "On the phone: Developer options > Wireless debugging must be ON and show an IP. It switches itself off after a Wi-Fi change; toggle it off and on."
+  next "If it is on, your network may block mDNS: connect by the IP:port shown on that screen."
+  action enable_wireless_debugging
+  action manual_connect ""
   if [ "$SERVER_RESTARTED" = 0 ] && confirm "Restart the adb server anyway (fixes stale discovery)?"; then
-    do_restart; refresh_services
-    [ -n "$CONNECT_SERVICES" ] && { ok "Discovery is back:"; printf '%s\n' "$CONNECT_SERVICES" | indent; return 0; }
+    do_restart
+    if await_services; then fixed "Discovery is back"; report_services; return 0; fi
   fi
   return 1
+}
+
+report_services() {
+  local name addr
+  while IFS="$(printf '\t')" read -r name addr; do
+    [ -n "$addr" ] && ok "Found $name at $addr"
+  done <<EOF
+$CONNECT_SERVICES
+EOF
 }
 
 check_connect() {
-  step "5. Connect to the advertised port"
-  local target; target=$(first_service_addr "$CONNECT_SERVICES")
-  [ -z "$target" ] && { info "Skipped: no advertised address"; return 1; }
-  if ! confirm "Run adb connect $target?"; then
-    next "Run: adb connect $target"; return 1
-  fi
-  do_connect "$target"; local rc=$?
-  [ $rc = 0 ] && return 0
-  if [ $rc = 3 ]; then
-    local probe; probe=$(tcp_probe "${target%:*}" "${target#*:}")
-    if [ "$probe" = open ]; then
-      bad "The port is reachable but adb refused the TLS handshake: this Mac is not paired with the phone (pairing lost)"
-      NEEDS_PAIRING=1
-    elif [ "$probe" = refused ]; then
-      bad "The phone refused the connection: the port changed (wireless debugging was toggled)"
-      next "Restart the adb server to refresh the advertised port, or read the port off the Wireless debugging screen."
-    else
-      bad "No reply from $target: something on the network is dropping traffic (see network checks)"
+  step connect "Connect"
+  local name addr tried=0 rc
+  while IFS="$(printf '\t')" read -r name addr; do
+    [ -z "$addr" ] && continue
+    if service_connected "$name" "$addr"; then ok "$name is already connected ($addr)"; continue; fi
+    tried=1
+    if ! confirm "Run adb connect $addr?"; then
+      next "Connect to $addr."
+      action connect "$addr"
+      continue
     fi
-  fi
-  return 1
+    do_connect "$addr"; rc=$?
+    [ $rc = 3 ] && explain_connect_failure "$addr"
+    [ $rc = 1 ] && CONNECT_FAILED=1
+  done <<EOF
+$CONNECT_SERVICES
+EOF
+  [ $tried = 0 ] && ok "Every advertised phone is connected"
+  [ "$CONNECT_FAILED" = 0 ]
 }
 
 check_pairing() {
-  step "6. Pairing"
-  if [ "${NEEDS_PAIRING:-0}" != 1 ]; then info "Skipped: no sign of a lost pairing"; return 1; fi
+  step pairing "Pairing"
+  if [ "$NEEDS_PAIRING" != 1 ]; then ok "No sign of a lost pairing"; return 0; fi
+  local hint; hint=$(printf '%s\n' "$PAIRING_SERVICES" | awk -F'\t' -v ip="$PAIR_HINT" 'index($2, ip":")==1 {print $2; exit}')
+  [ -z "$hint" ] && hint=$(first_service_addr "$PAIRING_SERVICES")
   if [ "$INTERACTIVE" = 1 ] && confirm "Pair now? You will need the phone in hand."; then
-    do_pair && return 0
+    do_pair "$hint" && return 0
   fi
-  next "Pair again: phone > Wireless debugging > Pair device with pairing code, then run: adb-doctor.sh pair"
+  bad "This Mac must pair with the phone again (only you can read the code off the phone)"
+  next "On the phone: Wireless debugging > Pair device with pairing code. Then enter its IP:port and 6-digit code."
+  action pair "$hint"
   return 1
 }
 
 check_network() {
-  step "7. Network"
+  step network "Network"
   local phone_ip="" target
   target=$(first_service_addr "$CONNECT_SERVICES"); [ -z "$target" ] && target=$(first_service_addr "$PAIRING_SERVICES")
   [ -n "$target" ] && phone_ip=${target%:*}
+  [ -z "$phone_ip" ] && [ -n "$PAIR_HINT" ] && phone_ip=$PAIR_HINT
 
   local wifi_ip; wifi_ip=$(ipconfig getifaddr en0 2>/dev/null)
   if [ -n "$wifi_ip" ]; then ok "Mac Wi-Fi (en0): $wifi_ip"; else warn "Mac has no IPv4 address on en0 (Wi-Fi off, or on Ethernet?)"; fi
@@ -413,34 +522,33 @@ check_network() {
     if [ -n "$match" ]; then ok "Phone $phone_ip is on the same subnet as the Mac ($match)"
     else
       bad "Phone $phone_ip is not on any of this Mac's subnets"
-      next "Join both to the same Wi-Fi band/network (guest and 5 GHz/2.4 GHz SSIDs are often separate subnets)."
+      next "Join both to the same Wi-Fi network (guest networks and separate 2.4/5 GHz names are often different subnets)."
     fi
     if ping -c 1 -t 2 "$phone_ip" >/dev/null 2>&1; then ok "Phone answers ping"
-    else warn "Phone does not answer ping (normal for some phones; with a timeout above it points to client isolation)"; fi
+    else warn "Phone does not answer ping (some phones never do; together with a connect timeout it points to client isolation)"; fi
   else
-    info "Phone IP unknown (nothing advertised); subnet check skipped. You can ping the IP shown on the phone's Wireless debugging screen."
+    info "Phone IP unknown (nothing advertised); subnet check skipped."
   fi
 
-  # VPN
-  local vpn; vpn=$(scutil --nc list 2>/dev/null | grep -i 'Connected' | sed 's/^ *//')
-  local tun; tun=$(ifconfig 2>/dev/null | awk '/^utun[0-9]+:/{i=$1} /inet /{if(i!=""){print i" "$2}} /^[a-z]/{if($1!~/^utun/)i=""}' | sed 's/://')
+  local vpn; vpn=$(scutil --nc list 2>/dev/null | grep -i '(Connected)' | sed 's/^ *//')
+  local tun; tun=$(ifconfig 2>/dev/null | awk '/^[a-z0-9]+:/{i=$1; sub(":","",i)} /inet / && i ~ /^utun/ {print i" "$2}')
   if [ -n "$vpn$tun" ]; then
-    warn "VPN / tunnel active:"; { printf '%s\n' "$vpn"; printf '%s\n' "$tun"; } | grep -v '^$' | indent
-    next "VPNs often route or block LAN traffic and mDNS. Disconnect it (or allow local network access in its settings) and retry."
+    warn "VPN / tunnel active:"; { printf '%s\n' "$vpn"; printf '%s\n' "$tun"; } | indent
+    next "VPNs often route or block LAN traffic and mDNS. Disconnect it (or allow local network access in its settings) and run the doctor again."
   else
     ok "No VPN tunnel with an IPv4 address"
   fi
 
-  # Firewall
   local fw=/usr/libexec/ApplicationFirewall/socketfilterfw
   if [ -x "$fw" ]; then
-    local g s b
-    g=$($fw --getglobalstate 2>/dev/null); s=$($fw --getstealthmode 2>/dev/null); b=$($fw --getblockall 2>/dev/null)
-    if printf '%s' "$b" | grep -qi 'enabled\|blocking all'; then
+    local g b
+    g=$($fw --getglobalstate 2>/dev/null); b=$($fw --getblockall 2>/dev/null)
+    if printf '%s' "$b" | grep -qiE 'enabled|blocking all'; then
       bad "macOS firewall blocks all incoming connections (this kills mDNS replies)"
       next "System Settings > Network > Firewall > Options: turn off 'Block all incoming connections'."
+      action firewall_settings
     elif printf '%s' "$g" | grep -qi enabled; then
-      info "macOS firewall is on ($(printf '%s' "$s" | tr -d '\n')). Usually fine; if discovery fails, allow 'adb' in Firewall > Options."
+      info "macOS firewall is on. Usually fine; if discovery fails, allow 'adb' in Firewall > Options."
     else
       ok "macOS firewall is off"
     fi
@@ -449,53 +557,107 @@ check_network() {
 }
 
 check_permissions() {
-  step "8. macOS Local Network permission"
-  info "macOS asks per app before it may talk to devices on your LAN. A denied app sees no mDNS and cannot connect."
-  next "System Settings > Privacy & Security > Local Network: turn ON Android Studio and your terminal (Terminal / iTerm / Warp)."
+  step permission "macOS Local Network permission"
+  info "macOS asks per app before it may talk to devices on your LAN. A denied app sees no phones and cannot connect."
+  next "System Settings > Privacy & Security > Local Network: turn ON Android Studio and your terminal app."
+  action local_network
   if [ "$INTERACTIVE" = 1 ] && confirm "Open that settings page now?"; then
     open "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork" 2>/dev/null
   fi
   return 0
 }
 
-print_router_hint() {
-  step "9. Router"
-  info "If the subnet matches, there is no VPN, and the phone still times out or never appears:"
-  next "Your router may isolate Wi-Fi clients (AP/client isolation, common on guest and office networks). Turn it off, use a phone hotspot for the Mac, or fall back to USB below."
+check_router() {
+  step router "Router"
+  info "If the subnet matches and there is no VPN but the phone still times out or never appears, the router probably isolates Wi-Fi clients."
+  next "Turn off AP/client isolation (common on guest and office networks), put the Mac on the phone's hotspot, or use USB below."
+  return 0
 }
 
-print_usb_hint() {
-  step "10. USB fallback"
-  if [ -n "$USB_DEVICES" ]; then
-    info "A USB device is attached; adb-doctor.sh usb-to-wifi switches it to Wi-Fi on port $TCP_PORT."
+check_usb() {
+  step usb "USB fallback"
+  if printf '%s\n' "$USB_DEVICES" | awk '$2=="device"' | grep -q .; then
+    info "A USB device is attached; it can be switched to Wi-Fi on port $TCP_PORT (adb tcpip)."
+    action usb_to_wifi
     if [ "$INTERACTIVE" = 1 ] && confirm "Switch it to Wi-Fi now?"; then do_usb_to_wifi && return 0; fi
   else
-    next "Plug the phone in by USB, then run: adb-doctor.sh usb-to-wifi (does adb tcpip $TCP_PORT + adb connect)."
+    next "Plug the phone in by USB, then use USB to Wi-Fi (adb tcpip $TCP_PORT + adb connect)."
   fi
   return 1
 }
 
-healthy() {
-  printf '\n%sResult:%s a Wi-Fi device is connected. Android Studio should list it in the device picker.\n' "$C_OK$C_B" "$C_0"
+result() {   # result connected|not_connected|no_adb TEXT
+  if [ "$MACHINE" = 1 ]; then printf '@@result\t%s\t%s\n' "$1" "$(one_line "$2")"; return; fi
+  case "$1" in
+    connected) printf '\n%sResult:%s %s\n' "$C_OK$C_B" "$C_0" "$2" ;;
+    *)         printf '\n%sResult:%s %s\n' "$C_BAD$C_B" "$C_0" "$2" ;;
+  esac
 }
 
 diagnose() {
-  printf '%sadb-doctor %s%s, %s\n' "$C_B" "$VERSION" "$C_0" "$(date '+%Y-%m-%d %H:%M:%S')"
-  [ "$INTERACTIVE" = 0 ] && [ "$APPLY_FIXES" = 0 ] && info "Read-only run. Add --fix to let it restart adb and connect."
-  NEEDS_PAIRING=0
-  check_adb; local rc=$?; [ $rc = 2 ] && return 2; [ $rc != 0 ] && return 1
-  check_server || return 1
-  check_existing_devices && { healthy; return 0; }
-  if check_mdns; then
-    check_connect && { healthy; return 0; }
-    check_pairing && { healthy; return 0; }
+  if [ "$MACHINE" = 0 ]; then
+    printf '%sadb-doctor %s%s, %s\n' "$C_B" "$VERSION" "$C_0" "$(date '+%Y-%m-%d %H:%M:%S')"
+    [ "$INTERACTIVE" = 0 ] && [ "$APPLY_FIXES" = 0 ] && info "Read-only run. Add --fix to let it restart adb and connect."
+  fi
+  check_adb; local rc=$?
+  [ $rc = 2 ] && { result no_adb "adb is not installed"; return 2; }
+  [ $rc != 0 ] && { result not_connected "adb is too old"; return 1; }
+  check_server || { result not_connected "The adb server is not responding"; return 1; }
+  check_existing_devices
+  local discovered=1
+  check_mdns || discovered=0
+  if [ $discovered = 1 ]; then check_connect; fi
+  check_pairing
+  refresh_devices
+  if wifi_connected && [ "$NEEDS_PAIRING" = 0 ] && [ "$CONNECT_FAILED" = 0 ]; then
+    local names; names=$(printf '%s\n' "$WIFI_DEVICES" | awk '$2=="device"' | sed -n 's/.*model:\([^ ]*\).*/\1/p' | tr '_' ' ' | paste -sd, - | sed 's/,/, /g')
+    result connected "Connected over Wi-Fi${names:+: $names}. Android Studio lists it in the device picker."
+    return 0
   fi
   check_network
   check_permissions
-  print_router_hint
-  print_usb_hint && { healthy; return 0; }
-  printf '\n%sResult:%s not connected. Work through the first FAIL or WARN above.\n' "$C_BAD$C_B" "$C_0"
+  check_router
+  check_usb
+  if wifi_connected; then
+    result connected "A device is connected over Wi-Fi, but another needs attention (see above)."
+    return 0
+  fi
+  if [ "$NEEDS_PAIRING" = 1 ]; then result not_connected "Pair this Mac with the phone again."
+  elif [ $discovered = 0 ]; then result not_connected "No phone is advertising wireless debugging on this network."
+  else result not_connected "The phone was found but could not be connected."; fi
   return 1
+}
+
+# Connected devices plus everything advertising, one tab-separated row each (always machine format).
+list_devices() {
+  refresh_devices || { printf '@@error\tadb server not responding\n'; return 1; }
+  refresh_services
+  local line serial state model transport
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    serial=$(echo "$line" | awk '{print $1}'); state=$(echo "$line" | awk '{print $2}')
+    model=$(echo "$line" | sed -n 's/.*model:\([^ ]*\).*/\1/p' | tr '_' ' ')
+    transport=usb
+    printf '%s\n' "$WIFI_DEVICES" | awk -v s="$serial" '$1==s{f=1} END{exit !f}' && transport=wifi
+    printf '@@device\t%s\t%s\t%s\t%s\n' "$serial" "$state" "$transport" "$model"
+  done <<EOF
+$WIFI_DEVICES
+$USB_DEVICES
+EOF
+  local name addr c
+  while IFS="$(printf '\t')" read -r name addr; do
+    [ -z "$addr" ] && continue
+    c=0; service_connected "$name" "$addr" && c=1
+    printf '@@service\tconnect\t%s\t%s\t%s\n' "$name" "$addr" "$c"
+  done <<EOF
+$CONNECT_SERVICES
+EOF
+  while IFS="$(printf '\t')" read -r name addr; do
+    [ -z "$addr" ] && continue
+    printf '@@service\tpairing\t%s\t%s\t0\n' "$name" "$addr"
+  done <<EOF
+$PAIRING_SERVICES
+EOF
 }
 
 # ---------- menu ----------
@@ -506,8 +668,8 @@ menu() {
     cat <<EOF
 
 ${C_B}adb-doctor${C_0}: wireless debugging troubleshooter
-  1) Diagnose and fix (step by step, asks before each fix)
-  2) Show devices and advertised services
+  1) Run the doctor (asks before each fix)
+  2) Show devices
   3) Restart adb server
   4) Connect to the advertised device / an IP:port
   5) Pair with a pairing code
@@ -522,7 +684,7 @@ EOF
       3) do_restart ;;
       4) refresh_services; local d t; d=$(first_service_addr "$CONNECT_SERVICES")
          printf 'IP:port%s: ' "${d:+ [$d]}"; read -r t; t=${t:-$d}
-         if valid_hostport "$t"; then do_connect "$t"; else bad "Need IP:port"; fi ;;
+         if valid_hostport "$t"; then do_connect "$t"; [ $? = 3 ] && explain_connect_failure "$t"; else bad "Need IP:port"; fi ;;
       5) do_pair ;;
       6) do_usb_to_wifi ;;
       7) open "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork" ;;
@@ -532,13 +694,15 @@ EOF
   done
 }
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+
+need_adb() { find_adb || { check_adb; exit 2; }; }
 
 # ---------- main ----------
 ARGS=()
 for a in "$@"; do
   case "$a" in
-    --no-color) ;;
+    --no-color|--machine) ;;
     --fix) APPLY_FIXES=1 ;;
     --yes|-y) ASSUME_YES=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -552,17 +716,21 @@ ARG1="${ARGS[1]:-}"
 case "$CMD" in
   menu) menu ;;
   diagnose) diagnose ;;
-  restart) find_adb || { check_adb; exit 2; }; do_restart ;;
+  devices) need_adb; list_devices ;;
+  services) need_adb; list_devices | awk -F'\t' '$1=="@@service"{print $2"\t"$3"\t"$4}' ;;   # 1.x compatibility
+  restart) need_adb; do_restart ;;
   connect)
-    find_adb || { check_adb; exit 2; }
+    need_adb
     if [ -z "$ARG1" ]; then refresh_services; ARG1=$(first_service_addr "$CONNECT_SERVICES"); fi
     valid_hostport "$ARG1" || { bad "No advertised device; pass IP:port"; exit 1; }
-    do_connect "$ARG1"; rc=$?; [ $rc = 3 ] && next "Refused or failed: the pairing is probably lost. Run: adb-doctor.sh pair"; exit $rc ;;
-  pair) find_adb || { check_adb; exit 2; }; do_pair "$ARG1" ;;
-  usb-to-wifi) find_adb || { check_adb; exit 2; }; do_usb_to_wifi ;;
-  services)
-    find_adb || exit 2; refresh_services
-    printf '%s\n' "$CONNECT_SERVICES" | awk -F'\t' 'NF>=2{print "connect\t"$1"\t"$2}'
-    printf '%s\n' "$PAIRING_SERVICES" | awk -F'\t' 'NF>=2{print "pairing\t"$1"\t"$2}' ;;
+    do_connect "$ARG1"; rc=$?
+    [ $rc = 3 ] && explain_connect_failure "$ARG1"
+    exit $rc ;;
+  pair) need_adb; do_pair "$ARG1" ;;
+  usb-to-wifi) need_adb; do_usb_to_wifi ;;
+  disconnect)
+    need_adb
+    [ -n "$ARG1" ] || { bad "Pass the device serial"; exit 1; }
+    adb_q disconnect "$ARG1" | indent; ok "Disconnected $ARG1" ;;
   *) usage; exit 1 ;;
 esac

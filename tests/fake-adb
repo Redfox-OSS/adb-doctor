@@ -1,0 +1,34 @@
+#!/bin/bash
+# Stand-in for adb, driven by env vars, so tests never touch a real adb server or phone.
+#   FAKE_DEVICES   lines after "List of devices attached"
+#   FAKE_SERVICES  lines after "List of discovered mdns services" (name<TAB>type<TAB>ip:port)
+#   FAKE_CONNECT   ok | refused        FAKE_PAIR  ok | wrong        FAKE_HANG=1  adb devices hangs
+#   FAKE_STATE     optional directory: a successful pair makes later connects succeed, and a connected
+#                  phone then shows in `adb devices` (for end-to-end runs and demos)
+#   FAKE_LOG       file that records every call
+[ -n "${FAKE_LOG:-}" ] && echo "$*" >> "$FAKE_LOG"
+S=${FAKE_STATE:-}
+case "$1" in
+  version) echo "Android Debug Bridge version 1.0.41"; echo "Version ${FAKE_VERSION:-37.0.3-fake}" ;;
+  devices)
+    [ "${FAKE_HANG:-0}" = 1 ] && sleep 30
+    echo "List of devices attached"
+    [ -n "${FAKE_DEVICES:-}" ] && printf '%s\n' "$FAKE_DEVICES"
+    [ -n "$S" ] && [ -f "$S/connected" ] && echo "$(cat "$S/connected") device product:fake model:Fake_Phone device:fake transport_id:7"
+    echo ;;
+  mdns)
+    if [ "$2" = check ]; then echo "mdns daemon version [fake]"
+    else echo "List of discovered mdns services"; [ -n "${FAKE_SERVICES:-}" ] && printf '%s\n' "$FAKE_SERVICES"; fi ;;
+  connect)
+    if [ "${FAKE_CONNECT:-refused}" = ok ] || { [ -n "$S" ] && [ -f "$S/paired" ]; }; then
+      echo "connected to $2"; [ -n "$S" ] && echo "$2" > "$S/connected"
+    else echo "failed to connect to '$2': Connection refused"; fi ;;
+  pair)
+    read -r code
+    if [ "${FAKE_PAIR:-ok}" = ok ] && [ ${#code} = 6 ]; then
+      echo "Enter pairing code: Successfully paired to $2 [guid=adb-FAKE]"; [ -n "$S" ] && touch "$S/paired"
+    else echo "Enter pairing code: error: protocol fault (couldn't read status message): Undefined error: 0"; echo "Failed: Wrong password or connection was dropped."; exit 1; fi ;;
+  disconnect) [ -n "$S" ] && rm -f "$S/connected"; echo "disconnected $2" ;;
+  kill-server|start-server|tcpip) exit 0 ;;
+  *) echo "fake-adb: unhandled $*" >&2; exit 1 ;;
+esac
