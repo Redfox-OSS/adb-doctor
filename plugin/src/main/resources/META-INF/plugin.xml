@@ -1,0 +1,39 @@
+<idea-plugin>
+    <id>com.redfox.adbdoctor</id>
+    <name>ADB Wi-Fi Doctor</name>
+    <vendor url="https://github.com/Redfox-OSS/adb-doctor">Redfox OSS</vendor>
+    <description><![CDATA[
+    One-click troubleshooter for Android wireless debugging (adb over Wi-Fi) on macOS.
+    <ul>
+      <li>Checks adb, the adb server, mDNS discovery, pairing, subnet, VPN, firewall and Local Network permission, in order</li>
+      <li>Fix buttons: restart the adb server, connect, pair with a code, switch a USB phone to Wi-Fi</li>
+      <li>Runs the same <code>adb-doctor.sh</code> script you can use from a terminal</li>
+    </ul>
+    Open it from <b>Tools › ADB Wi-Fi Doctor</b> or the <b>ADB Wi-Fi Doctor</b> tool window.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="ADB Wi-Fi Doctor" anchor="bottom" secondary="true"
+                    icon="/icons/adbDoctor.svg"
+                    factoryClass="com.redfox.adbdoctor.DoctorToolWindowFactory"/>
+    </extensions>
+
+    <actions>
+        <group id="AdbWifiDoctor.Menu" text="ADB Wi-Fi Doctor" popup="true" icon="/icons/adbDoctor.svg">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="AdbWifiDoctor.Diagnose" class="com.redfox.adbdoctor.DiagnoseAction"
+                    text="Diagnose" description="Run every wireless-debugging check (read-only)"/>
+            <action id="AdbWifiDoctor.DiagnoseFix" class="com.redfox.adbdoctor.DiagnoseAndFixAction"
+                    text="Diagnose and Fix" description="Run the checks and apply safe fixes (restart adb, connect)"/>
+            <separator/>
+            <action id="AdbWifiDoctor.Connect" class="com.redfox.adbdoctor.ConnectAction"
+                    text="Connect…" description="adb connect to the advertised device or an IP:port"/>
+            <action id="AdbWifiDoctor.Pair" class="com.redfox.adbdoctor.PairAction"
+                    text="Pair with Code…" description="adb pair using the code shown on the phone"/>
+            <action id="AdbWifiDoctor.Restart" class="com.redfox.adbdoctor.RestartServerAction"
+                    text="Restart adb Server" description="adb kill-server and start-server"/>
+        </group>
+    </actions>
+</idea-plugin>
