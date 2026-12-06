@@ -1,12 +1,10 @@
 # adb-doctor
 
-One click to get an Android phone connected over **wireless debugging** (adb over Wi-Fi) on macOS. It ships as an
-Android Studio plugin (**ADB Wi-Fi Doctor**) and as a terminal script, and both run the same checks.
+One click to get an Android phone connected over **wireless debugging** (adb over Wi-Fi). It ships as an Android Studio
+plugin (**ADB Wi-Fi Doctor**) for macOS, Windows and Linux, and as a terminal script for macOS. Both run the same checks.
 
 When a phone won't connect, press **Run Doctor**. It works through the usual causes in order, fixes what it can, and
-when only you can act (pairing, a setting on the phone, a macOS permission) it shows a button that does exactly that.
-
-> **Windows and Linux support is coming soon.** For now the plugin and the script run on macOS only.
+when only you can act (pairing, a setting on the phone, an OS permission) it shows a button that does exactly that.
 
 <p>
   <img src="docs/images/needs-you.png" width="380" alt="The doctor found a lost pairing: the Needs you card, the pairing form and the devices list">
@@ -25,7 +23,7 @@ Or install it by hand:
    or build it yourself (see [Maintaining](docs/MAINTAINING.md)).
 2. In Android Studio, go to **Settings › Plugins › ⚙ › Install Plugin from Disk…**, pick the zip, and restart Studio.
 
-It works with Android Studio 2024.3 and newer, on macOS.
+It works with Android Studio 2024.3 and newer (and any IntelliJ IDE) on macOS, Windows and Linux.
 
 ## Use it
 
@@ -58,17 +56,20 @@ exactly what will be sent before anything leaves your Mac.
    killing each other's server.
 2. **adb server**: does it answer? If it hangs, the doctor restarts it and names whatever holds port 5037.
 3. **Known devices**: connected, offline (it reconnects) or unauthorized (accept the prompt on the phone).
-4. **Wi-Fi discovery**: `adb mdns`. If adb sees nothing, it asks macOS Bonjour directly. If Bonjour sees the phone,
+4. **Wi-Fi discovery**: `adb mdns`. If adb sees nothing, it asks the OS's Bonjour directly (`dns-sd` on macOS and
+   on Windows with Bonjour installed, `avahi-browse` on Linux). If Bonjour sees the phone,
    adb's discovery is stale, so the doctor restarts adb and connects to the address Bonjour resolved.
 5. **Connect**: connects every advertised phone. When that fails it probes the port: open means the pairing is lost,
    refused means the port changed, and no reply means the network is dropping traffic.
 6. **Pairing**: when the pairing is lost, it asks you to pair, pre-filled from the phone's pairing screen.
-7. **Network**: is the phone on the Mac's subnet? It also checks ping, a VPN, and the macOS firewall.
-8. **macOS Local Network permission**: sends you to the setting. macOS gives no way to read it.
+7. **Network**: is the phone on your computer's subnet? It also checks ping, a VPN, and the firewall: macOS's
+   "Block all incoming connections", a Windows Firewall rule that blocks `adb.exe`, firewalld or ufw on Linux.
+8. **Local network access**: on macOS, the Local Network permission (it sends you to the setting; macOS gives no way
+   to read it). On Windows, a network set to **Public**, which blocks discovery. Linux has no such setting.
 9. **Router**: points you to client isolation.
 10. **USB fallback**: `adb tcpip 5555` for a phone on a cable.
 
-## The terminal script
+## The terminal script (macOS)
 
 ```bash
 ./adb-doctor.sh

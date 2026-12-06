@@ -1,6 +1,7 @@
 # Machine output (`--machine`)
 
-The plugin drives `adb-doctor.sh` and reads its output in machine mode. Every meaningful line starts with `@@` and has
+`adb-doctor.sh --machine` prints what it finds as events. The plugin's Kotlin engine (`Doctor.kt`) emits the same
+events directly, so the two stay comparable. Every meaningful line starts with `@@` and has
 tab-separated fields. The plugin ignores any other line, and any `@@` line it does not understand, so an older plugin
 keeps working with a newer script.
 
@@ -28,10 +29,14 @@ case to `tests/run.sh` and `DoctorReportTest`.
 | `reconnect` | serial | Fix (runs the doctor with fixes) |
 | `usb_to_wifi` | | Switch to Wi-Fi |
 | `local_network` | | Open the macOS Local Network settings |
-| `firewall_settings` | | Open the macOS Firewall settings |
+| `firewall_settings` | | Open the firewall settings (macOS Firewall; on Windows, Allow an app through firewall) |
+| `network_profile` | | Windows only (plugin): open the network settings to change Public to Private |
 | `enable_wireless_debugging` | | instructions for the phone, and Run Again |
 
-## Commands the plugin runs
+## Commands
+
+The plugin used to run these; it now calls the same commands on `Doctor` directly (`diagnose`, `listDevices`,
+`connect`, `pair`, `usbToWifi`, `restart`, `disconnect`).
 
 | Command | When |
 |---------|------|

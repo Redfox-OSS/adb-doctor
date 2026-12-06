@@ -3,18 +3,23 @@
 ## Layout
 
 ```text
-adb-doctor.sh           the engine: every check and fix (terminal tool, and bundled into the plugin)
+adb-doctor.sh           the terminal tool (macOS): every check and fix in bash
 tests/run.sh            scenario tests for the script, using tests/fake-adb (no real adb or phone needed)
-plugin/                 Android Studio plugin (IntelliJ Platform Gradle Plugin 2.x, Kotlin)
-  engine/               DoctorEvent (parses --machine output), DoctorReport (folds it into step state), DoctorScript (runs it)
-  ui/                   DoctorPanel (side panel), PairCard, Widgets
+plugin/                 Android Studio plugin (IntelliJ Platform Gradle Plugin 2.x, Kotlin), macOS/Windows/Linux
+  engine/Doctor.kt      the plugin's engine: the same checks as the script, in Kotlin
+  engine/HostOs.kt      what differs per OS (MacHost, WindowsHost, LinuxHost): adb location, Bonjour, firewall, permission
+  engine/Adb.kt         runs adb and other programs with a timeout
+  engine/DoctorEngine   runs Doctor commands on a background thread for the panel
+  engine/               DoctorEvent (what the doctor found), DoctorReport (folds it into step state), ProblemReport
+  ui/                   DoctorPanel (side panel), PairCard, ReportDialog, Widgets
   DoctorToolWindow.kt   tool window factory and Tools menu actions
-docs/PROTOCOL.md        the --machine format shared by the script and the plugin
+docs/PROTOCOL.md        the script's --machine format (the same events Doctor emits)
 CHANGELOG.md            release notes. The plugin shows its version's section in Settings › Plugins.
 ```
 
-The plugin does no adb work itself. It runs the script and draws what the script reports, so a check is fixed once
-and the terminal and the IDE stay identical.
+There are two engines with the same checks, in the same order and with the same wording: the bash script for the
+terminal and `Doctor.kt` for the plugin, which has to run on Windows too. **Change both together.** Anything that
+differs per OS goes in `HostOs.kt`, never in `Doctor.kt`.
 
 ## Day to day
 
@@ -42,12 +47,17 @@ JBR: `export JAVA_HOME="$HOME/Applications/Android Studio.app/Contents/jbr/Conte
 
 1. Change the script. Use `step <id> "<title>"` for a new step, and `ok`, `bad`, `warn`, `info`, `fixed`, `next` for
    findings. Use `action <kind> <arg>` for anything the user must do or confirm.
-2. For a new step, add it to `StepCatalog` in `DoctorReport.kt`, in the same position. `catalogMatchesTheScript`
+2. Make the same change in `Doctor.kt` (`r.step`, `r.ok`, `r.bad`, … `r.action`). If it depends on the OS, add a
+   method to `HostOs` and implement it for all three.
+3. For a new step, add it to `StepCatalog` in `DoctorReport.kt`, in the same position. `catalogMatchesTheScript`
    fails until you do.
-3. For a new action kind, add it to `ActionKind` and give it a button in `DoctorPanel.fixRow`, then document it in
-   `docs/PROTOCOL.md`. Older plugins ignore unknown kinds.
-4. Add a scenario to `tests/run.sh`. Extend `tests/fake-adb` if adb needs to answer something new.
-5. Add a line under `## [Unreleased]` in `CHANGELOG.md`.
+4. For a new action kind, add it to `ActionKind` and give it a button in `DoctorPanel.fixRow` (settings pages go
+   through `HostOs.settingsFix` and `openSettings`), then document it in `docs/PROTOCOL.md`.
+5. Add a scenario to `tests/run.sh` and to `DoctorTest`. Extend `tests/fake-adb` or `DoctorTest.FakeAdb` if adb
+   needs to answer something new. CI runs `DoctorTest` on Windows, macOS and Linux.
+6. To see what the real OS checks find on your machine (read-only):
+   `./gradlew test --tests '*HostSmokeTest*' -Psmoke --rerun-tasks`.
+7. Add a line under `## [Unreleased]` in `CHANGELOG.md`.
 
 **Rules:**
 - Never put the pairing code in an argument, a log, or a file.

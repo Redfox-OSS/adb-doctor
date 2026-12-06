@@ -5,6 +5,16 @@ for its version under "What's New" in Settings › Plugins.
 
 ## [Unreleased]
 
+### Added
+
+- **Windows and Linux support** in the plugin. The checks now run inside the plugin, so they work on every OS. On
+  Windows they also catch a firewall rule that blocks `adb.exe` and a network set to Public; on Linux, firewalld/ufw
+  and Bonjour through `avahi-browse`.
+
+### Changed
+
+- The plugin no longer runs the bundled script. The terminal script stays the macOS command-line tool.
+
 ## [2.0.0] - 2026-12-06
 
 ### Added
