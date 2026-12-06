@@ -1,8 +1,11 @@
+import org.jetbrains.changelog.Changelog
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.5.0"
     id("org.jetbrains.intellij.platform") version "2.20.1"
+    id("org.jetbrains.changelog") version "2.5.0"
 }
 
 group = "com.redfox.adbdoctor"
@@ -13,13 +16,19 @@ repositories {
     intellijPlatform { defaultRepositories() }
 }
 
+// Compile against a local Android Studio when there is one (no download); CI downloads IntelliJ IDEA instead.
+val ideLocalPath: String = providers.gradleProperty("ideLocalPath")
+    .orElse("${System.getProperty("user.home")}/Applications/Android Studio.app").get()
+val useLocalIde = file(ideLocalPath).exists() && !providers.gradleProperty("ciPlatform").isPresent
+
 dependencies {
     intellijPlatform {
-        local(
-            providers.gradleProperty("ideLocalPath")
-                .orElse("${System.getProperty("user.home")}/Applications/Android Studio.app"),
-        )
+        if (useLocalIde) local(ideLocalPath)
+        else intellijIdea(providers.gradleProperty("platformVersion"))
+        testFramework(TestFrameworkType.Platform)
+        pluginVerifier()
     }
+    testImplementation("junit:junit:4.13.2")
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
@@ -30,15 +39,34 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
+changelog {
+    path = file("../CHANGELOG.md").canonicalPath
+    groups.empty()
+    repositoryUrl = "https://github.com/Redfox-OSS/adb-doctor"
+}
+
+// Rendered once at configuration time (a lazy provider here breaks the configuration cache).
+val releaseNotes: String = with(changelog) {
+    renderItem(
+        (getOrNull(project.version.toString()) ?: getUnreleased()).withHeader(false).withEmptySections(false),
+        Changelog.OutputType.HTML,
+    )
+}
+
 intellijPlatform {
     buildSearchableOptions = false
     instrumentCode = false
     pluginConfiguration {
         version = project.version.toString()
         ideaVersion {
-            sinceBuild = "243"
+            sinceBuild = providers.gradleProperty("pluginSinceBuild")
             untilBuild = provider { null }
         }
+        // "What's new" in Settings › Plugins comes from CHANGELOG.md.
+        changeNotes = releaseNotes
+    }
+    pluginVerification {
+        ides { recommended() }
     }
 }
 
@@ -50,6 +78,12 @@ tasks.processResources {
 // `./gradlew runIde` opens a sandboxed Studio on this repo folder to try the plugin.
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask>("runIde") {
     args(rootDir.parentFile.absolutePath)
+    // `./gradlew runIde -PfakeAdb` swaps in tests/fake-adb (driven by FAKE_* variables), to try failure paths
+    // without touching the real adb server or phone.
+    if (providers.gradleProperty("fakeAdb").isPresent) {
+        environment("ADB_PATH", rootDir.resolve("../tests/fake-adb").canonicalPath)
+        System.getenv().filterKeys { it.startsWith("FAKE_") || it.startsWith("ADB_DOCTOR_TEST_") }.forEach { (k, v) -> environment(k, v) }
+    }
     jvmArgumentProviders += CommandLineArgumentProvider {
         listOf("-Didea.trust.all.projects=true", "-Djb.consents.confirmation.enabled=false", "-Djb.privacy.policy.text=<!--999.999-->")
     }

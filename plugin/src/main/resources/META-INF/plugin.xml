@@ -3,19 +3,22 @@
     <name>ADB Wi-Fi Doctor</name>
     <vendor url="https://github.com/Redfox-OSS/adb-doctor">Redfox OSS</vendor>
     <description><![CDATA[
-    One-click troubleshooter for Android wireless debugging (adb over Wi-Fi) on macOS.
+    One click to get a phone connected over wireless debugging (adb over Wi-Fi) on macOS.
     <ul>
-      <li>Checks adb, the adb server, mDNS discovery, pairing, subnet, VPN, firewall and Local Network permission, in order</li>
-      <li>Fix buttons: restart the adb server, connect, pair with a code, switch a USB phone to Wi-Fi</li>
-      <li>Runs the same <code>adb-doctor.sh</code> script you can use from a terminal</li>
+      <li><b>Run Doctor</b> checks adb, the adb server, Wi-Fi discovery, pairing, the network, VPN, firewall and the
+          macOS Local Network permission in order, fixes what it can, and tells you the one thing to do on the phone
+          when it can't.</li>
+      <li>Lists every connected phone and every phone that can be connected, with Connect and Pair buttons.</li>
+      <li>Pairing is a form in the panel: the address is filled in from the phone; the 6-digit code is never stored.</li>
+      <li>Runs the same <code>adb-doctor.sh</code> you can use from a terminal.</li>
     </ul>
-    Open it from <b>Tools › ADB Wi-Fi Doctor</b> or the <b>ADB Wi-Fi Doctor</b> tool window.
+    Open the <b>ADB Wi-Fi Doctor</b> tool window on the right, or <b>Tools › ADB Wi-Fi Doctor</b>.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
 
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow id="ADB Wi-Fi Doctor" anchor="bottom" secondary="true"
+        <toolWindow id="ADB Wi-Fi Doctor" anchor="right"
                     icon="/icons/adbDoctor.svg"
                     factoryClass="com.redfox.adbdoctor.DoctorToolWindowFactory"/>
     </extensions>
@@ -23,17 +26,17 @@
     <actions>
         <group id="AdbWifiDoctor.Menu" text="ADB Wi-Fi Doctor" popup="true" icon="/icons/adbDoctor.svg">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
-            <action id="AdbWifiDoctor.Diagnose" class="com.redfox.adbdoctor.DiagnoseAction"
-                    text="Diagnose" description="Run every wireless-debugging check (read-only)"/>
-            <action id="AdbWifiDoctor.DiagnoseFix" class="com.redfox.adbdoctor.DiagnoseAndFixAction"
-                    text="Diagnose and Fix" description="Run the checks and apply safe fixes (restart adb, connect)"/>
+            <action id="AdbWifiDoctor.Run" class="com.redfox.adbdoctor.RunDoctorAction"
+                    text="Run Doctor" description="Find why the phone won't connect over Wi-Fi and fix it"/>
+            <action id="AdbWifiDoctor.Check" class="com.redfox.adbdoctor.CheckOnlyAction"
+                    text="Check Only" description="Run every check without changing anything"/>
             <separator/>
-            <action id="AdbWifiDoctor.Connect" class="com.redfox.adbdoctor.ConnectAction"
-                    text="Connect…" description="adb connect to the advertised device or an IP:port"/>
             <action id="AdbWifiDoctor.Pair" class="com.redfox.adbdoctor.PairAction"
-                    text="Pair with Code…" description="adb pair using the code shown on the phone"/>
+                    text="Pair with Code…" description="Pair using the code shown on the phone"/>
+            <action id="AdbWifiDoctor.Connect" class="com.redfox.adbdoctor.ConnectByIpAction"
+                    text="Connect by IP…" description="Connect to the IP:port shown on the phone"/>
             <action id="AdbWifiDoctor.Restart" class="com.redfox.adbdoctor.RestartServerAction"
-                    text="Restart adb Server" description="adb kill-server and start-server"/>
+                    text="Restart adb Server…" description="adb kill-server and start-server"/>
         </group>
     </actions>
 </idea-plugin>
