@@ -5,21 +5,6 @@ for its version under "What's New" in Settings › Plugins.
 
 ## [Unreleased]
 
-### Added
-
-- **Report a problem…** in the panel and the Tools menu. It opens your mail app with an anonymised report (no user
-  name, Wi-Fi name or device serials) and shows you exactly what it will send first.
-- Plugin logo, and the details JetBrains Marketplace needs to list the plugin.
-
-### Changed
-
-- On Windows and Linux the panel now says it supports macOS only, and that Windows and Linux support is coming soon,
-  instead of running checks that can't work there.
-
-### Fixed
-
-- The plugin no longer uses IntelliJ internal APIs, so it passes the Marketplace compatibility check.
-
 ## [2.0.0] - 2026-12-06
 
 ### Added
@@ -33,11 +18,20 @@ for its version under "What's New" in Settings › Plugins.
 - Script: `--machine` output for the plugin, `devices` and `disconnect` commands, connects every advertised phone,
   names the process holding port 5037 when the server hangs.
 - Scenario tests for the script (`tests/run.sh`) and unit tests for the plugin.
+- **Report a problem…** in the panel and the Tools menu. It opens your mail app with an anonymised report (no user
+  name, Wi-Fi name or device serials) and shows you exactly what it will send first.
+- Plugin logo, and the details JetBrains Marketplace needs to list the plugin.
 
 ### Changed
 
 - The doctor runs every check even when one phone is already connected, so a second phone is not missed.
 - After a pairing, it waits for the phone's connect port instead of asking you for it.
+- On Windows and Linux the panel now says it supports macOS only, and that Windows and Linux support is coming soon,
+  instead of running checks that can't work there.
+
+### Fixed
+
+- The plugin no longer uses IntelliJ internal APIs, so it passes the Marketplace compatibility check.
 
 ## [1.0.0] - 2026-12-06
 
@@ -48,4 +42,4 @@ for its version under "What's New" in Settings › Plugins.
 
 [Unreleased]: https://github.com/Redfox-OSS/adb-doctor/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/Redfox-OSS/adb-doctor/compare/v1.0.0...v2.0.0
-[1.0.0]: https://github.com/Redfox-OSS/adb-doctor/releases/tag/v1.0.0
+[1.0.0]: https://github.com/Redfox-OSS/adb-doctor/tree/v1.0.0
