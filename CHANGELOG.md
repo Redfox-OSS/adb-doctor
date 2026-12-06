@@ -5,6 +5,8 @@ for its version under "What's New" in Settings › Plugins.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-06
+
 ### Added
 
 - **Windows and Linux support** in the plugin. The checks now run inside the plugin, so they work on every OS. On
@@ -50,6 +52,7 @@ for its version under "What's New" in Settings › Plugins.
 - `adb-doctor.sh` troubleshooter with an interactive menu and a read-only `diagnose` mode.
 - ADB Wi-Fi Doctor plugin: Tools menu entry and a console tool window with fix buttons.
 
-[Unreleased]: https://github.com/Redfox-OSS/adb-doctor/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/Redfox-OSS/adb-doctor/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Redfox-OSS/adb-doctor/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Redfox-OSS/adb-doctor/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Redfox-OSS/adb-doctor/tree/v1.0.0

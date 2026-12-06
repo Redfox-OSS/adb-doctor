@@ -17,7 +17,7 @@
 
 set -u
 
-VERSION="2.0.0"
+VERSION="2.1.0"
 MIN_ADB_MAJOR=30   # adb pair / mdns need platform-tools 30+
 TCP_PORT=5555
 
