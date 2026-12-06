@@ -6,6 +6,8 @@ Android Studio plugin (**ADB Wi-Fi Doctor**) and as a terminal script, and both 
 When a phone won't connect, press **Run Doctor**. It works through the usual causes in order, fixes what it can, and
 when only you can act (pairing, a setting on the phone, a macOS permission) it shows a button that does exactly that.
 
+> **Windows and Linux support is coming soon.** For now the plugin and the script run on macOS only.
+
 <p>
   <img src="docs/images/needs-you.png" width="380" alt="The doctor found a lost pairing: the Needs you card, the pairing form and the devices list">
   &nbsp;

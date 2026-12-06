@@ -21,7 +21,7 @@
     </ul>
 
     <p>Open the <b>ADB Wi-Fi Doctor</b> tool window on the right, or go to <b>Tools › ADB Wi-Fi Doctor</b>.
-    macOS only for now; it needs adb (Android SDK Platform Tools).</p>
+    Runs on macOS. Windows and Linux support is coming soon. It needs adb (Android SDK Platform Tools).</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

@@ -295,7 +295,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         val wifiDevices = devices.filter { it.transport == DoctorEvent.Transport.WIFI && it.state == "device" }
         val result = report.result
         val (icon, title, subtitle) = when {
-            !SystemInfo.isMac -> Triple(DoctorIcons.of(StepStatus.WARN), "macOS only for now", "The checks use macOS tools (dns-sd, ipconfig, scutil). Windows and Linux support is planned.")
+            !SystemInfo.isMac -> Triple(DoctorIcons.of(StepStatus.WARN), "macOS only for now", "The checks use macOS tools for now. Windows and Linux support is coming soon.")
             busy != null -> Triple(DoctorIcons.of(StepStatus.RUNNING), busy!!, runningStepText())
             result?.outcome == Outcome.CONNECTED -> Triple(DoctorIcons.of(StepStatus.OK), "Connected", result.text)
             result?.outcome == Outcome.NO_ADB -> Triple(DoctorIcons.of(StepStatus.FAIL), "adb is not installed", "Install Platform Tools from Settings › Languages & Frameworks › Android SDK › SDK Tools.")

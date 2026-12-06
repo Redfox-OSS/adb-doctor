@@ -13,7 +13,8 @@ for its version under "What's New" in Settings › Plugins.
 
 ### Changed
 
-- On Windows and Linux the panel now says it supports macOS only, instead of running checks that can't work there.
+- On Windows and Linux the panel now says it supports macOS only, and that Windows and Linux support is coming soon,
+  instead of running checks that can't work there.
 
 ### Fixed
 
