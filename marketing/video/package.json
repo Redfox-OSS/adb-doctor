@@ -1,0 +1,25 @@
+{
+  "name": "adb-doctor-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ADB Wi-Fi Doctor promo film, drawn in code with Remotion",
+  "scripts": {
+    "studio": "remotion studio",
+    "audio": "python3 -I scripts/make-audio.py",
+    "render": "npm run audio && npm run render:wide && npm run render:square && npm run small",
+    "render:wide": "remotion render Doctor out/adb-wifi-doctor-1080p.mp4 --video-bitrate=8M",
+    "render:square": "remotion render DoctorSquare out/adb-wifi-doctor-square.mp4 --video-bitrate=6M",
+    "typecheck": "tsc --noEmit",
+    "small": "for c in 1080p square; do ffmpeg -v error -y -i out/adb-wifi-doctor-$c.mp4 -c:v libx264 -preset slow -crf 25 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart out/adb-wifi-doctor-$c-small.mp4; done"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.32",
+    "typescript": "7.0.2"
+  }
+}

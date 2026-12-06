@@ -15,14 +15,5 @@ uploading: headlines on two lines, nothing cut off, no real serial numbers or us
 
 ## Promo video
 
-`video/adb-wifi-doctor.mp4` (17 s, 1920×1080, about 3 MB, with music) and `video/adb-wifi-doctor-silent.mp4` are for
-X/Twitter, LinkedIn and the like. Six cards from `video/frames.html` with a slow zoom and crossfades.
-
-The music is made from scratch by `video/make-music.py` (plain sine synthesis, no samples or loops), so there is no
-third-party copyright in it. Rebuild both files with:
-
-```bash
-docs/marketplace/video/render.sh
-```
-
-Needs Google Chrome, ffmpeg and python3; takes about a minute.
+The promo film lives in [`marketing/video/`](../../marketing/video/README.md): a 27-second animated film drawn in code
+with Remotion, with an original synthesised soundtrack. Wide (1920×1080) and square (1080×1080) cuts.

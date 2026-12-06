@@ -20,6 +20,7 @@ agents, so do the whole task yourself (build, test, commit, push, release) and a
 | "release", "ship", "publish", "cut vX.Y.Z" | Follow [docs/RELEASING.md](docs/RELEASING.md) step by step. |
 | "add/change a check", "fix the doctor" | [docs/MAINTAINING.md](docs/MAINTAINING.md) › Adding or changing a check. |
 | "update the screenshots" | [docs/marketplace/README.md](docs/marketplace/README.md). |
+| "update/re-render the promo video" | [marketing/video/README.md](marketing/video/README.md). |
 | anything about `--machine` output | [docs/PROTOCOL.md](docs/PROTOCOL.md). |
 | first-time Marketplace setup history | [docs/PUBLISHING.md](docs/PUBLISHING.md) (done; reference only). |
 
