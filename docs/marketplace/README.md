@@ -12,3 +12,17 @@ docs/marketplace/render.sh
 
 It needs Google Chrome (headless) and uses the system font, so render on macOS. Check every image by eye before
 uploading: headlines on two lines, nothing cut off, no real serial numbers or user names in the captures.
+
+## Promo video
+
+`video/adb-wifi-doctor.mp4` (17 s, 1920×1080, about 3 MB, with music) and `video/adb-wifi-doctor-silent.mp4` are for
+X/Twitter, LinkedIn and the like. Six cards from `video/frames.html` with a slow zoom and crossfades.
+
+The music is made from scratch by `video/make-music.py` (plain sine synthesis, no samples or loops), so there is no
+third-party copyright in it. Rebuild both files with:
+
+```bash
+docs/marketplace/video/render.sh
+```
+
+Needs Google Chrome, ffmpeg and python3; takes about a minute.

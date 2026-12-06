@@ -1,0 +1,60 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+  :root { --green:#3DDC84; --deep:#0B3D2A; --ink:#F2F7F4; --muted:#9FB3A8; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1920px; height:1080px; overflow:hidden; }
+  body { font-family:-apple-system,"SF Pro Display",system-ui,sans-serif; color:var(--ink); background:#050B08;
+         -webkit-font-smoothing:antialiased; }
+  .stage { position:relative; width:100%; height:100%; overflow:hidden;
+    background:
+      radial-gradient(820px 680px at 78% 55%, rgba(61,220,132,.22), transparent 70%),
+      radial-gradient(900px 700px at 8% 0%, rgba(61,220,132,.10), transparent 70%),
+      linear-gradient(160deg,#07150F 0%,#050B08 55%,#030705 100%); }
+  .grid { position:absolute; inset:0; opacity:.5;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:60px 60px;
+    -webkit-mask-image:radial-gradient(1400px 1000px at 70% 50%,#000 20%,transparent 80%); }
+  .copy { position:absolute; left:130px; top:0; bottom:0; width:760px; display:flex; flex-direction:column;
+          justify-content:center; gap:32px; }
+  .brand { display:flex; align-items:center; gap:24px; font-size:26px; font-weight:600; letter-spacing:.2px; color:var(--muted); }
+  .brand img { width:54px; height:54px; border-radius:16px; box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 40px rgba(61,220,132,.25); }
+  h1 { font-size:84px; line-height:1.04; font-weight:700; letter-spacing:-2.6px; }
+  h1 em { font-style:normal; color:var(--green); }
+  p.sub { font-size:31px; line-height:1.42; color:var(--muted); font-weight:400; max-width:680px; }
+  .chips { display:flex; flex-wrap:wrap; gap:18px; }
+  .chip { font-size:22px; font-weight:500; padding:12px 21px; border-radius:999px; color:var(--ink);
+          background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.10); }
+  .chip b { color:var(--green); font-weight:600; margin-right:10px; }
+  .shot { position:absolute; border-radius:20px; overflow:hidden;
+          box-shadow:0 0 0 2px rgba(255,255,255,.09), 0 60px 140px rgba(0,0,0,.65), 0 0 160px rgba(61,220,132,.12); }
+  .shot img { display:block; width:100%; }
+  .slide { display:none; width:100%; height:100%; } .slide.on { display:block; }
+
+  .center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:30px; text-align:center; }
+  .center .sub { max-width:none; }
+  .biglogo { width:150px; height:150px; border-radius:34px; box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 80px rgba(61,220,132,.35); margin-bottom:10px; }
+  .center h1 { font-size:96px; }
+  .cta { margin-top:14px; font-size:30px; font-weight:600; color:#04140C; background:var(--green); padding:20px 40px; border-radius:999px;
+         box-shadow:0 12px 50px rgba(61,220,132,.35); }
+  .url { font-size:24px; color:var(--muted); letter-spacing:.3px; }
+  #s1 .stage, #s6 .stage { background:
+      radial-gradient(900px 700px at 50% 55%, rgba(61,220,132,.22), transparent 70%),
+      linear-gradient(160deg,#07150F 0%,#050B08 55%,#030705 100%); }
+  #s1 .grid, #s6 .grid { -webkit-mask-image:radial-gradient(1000px 700px at 50% 50%,#000 20%,transparent 80%); }
+</style></head><body>
+<div class="slide" id="s1"><div class="stage"><div class="grid"></div>
+ <div class="center"><img class="biglogo" src="../src/logo.svg"><h1>Phone not showing up<br><em>over Wi&#8209;Fi?</em></h1></div></div></div>
+<div class="slide" id="s2"><div class="stage"><div class="grid"></div>
+  <div class="copy" style=""><div class="brand"><img src="../src/logo.svg">ADB Wi-Fi Doctor</div><h1>Wireless debugging,<br><em>fixed in one click.</em></h1><p class="sub">Finds why adb won't connect over Wi&#8209;Fi, fixes what it can, and tells you the one thing to do when it can't.</p><div class="chips"><span class="chip">macOS</span><span class="chip">Windows</span><span class="chip">Linux</span></div></div><div class="shot" style="left:1220px;top:70px;height:940px;"><img src="../../images/connected.png" style="height:100%;width:auto"></div></div></div>
+<div class="slide" id="s3"><div class="stage"><div class="grid"></div>
+  <div class="copy" style=""><div class="brand"><img src="../src/logo.svg">ADB Wi-Fi Doctor</div><h1>Every check,<br><em>in the right order.</em></h1><p class="sub">adb, discovery, pairing, network, VPN, firewall and OS permissions. A plain answer for each.</p><div class="chips"><span class="chip"><b>✓</b>mDNS</span><span class="chip"><b>✓</b>Pairing</span><span class="chip"><b>✓</b>VPN</span><span class="chip"><b>✓</b>Firewall</span></div></div><div class="shot" style="left:1220px;top:70px;height:940px;"><img src="../../images/connected.png" style="height:100%;width:auto"></div></div></div>
+<div class="slide" id="s4"><div class="stage"><div class="grid"></div>
+  <div class="copy" style=""><div class="brand"><img src="../src/logo.svg">ADB Wi-Fi Doctor</div><h1>Fixes what it can.<br><em>Asks when it must.</em></h1><p class="sub">Re-pair with the code on the phone, open the right settings page, or move a USB phone to Wi&#8209;Fi.</p><div class="chips"><span class="chip"><b>→</b>Pair</span><span class="chip"><b>→</b>Open Settings</span><span class="chip"><b>→</b>Switch to Wi&#8209;Fi</span></div></div><div class="shot" style="left:1230px;top:60px;height:960px;"><img src="../../images/needs-you.png" style="height:100%;width:auto"></div></div></div>
+<div class="slide" id="s5"><div class="stage"><div class="grid"></div>
+  <div class="copy" style="width:700px"><div class="brand"><img src="../src/logo.svg">ADB Wi-Fi Doctor</div><h1>Still stuck?<br><em>Report it, privately.</em></h1><p class="sub">No user name, Wi&#8209;Fi name or serial numbers. You see every line before it's sent.</p><div class="chips"><span class="chip"><b>✓</b>Anonymised</span><span class="chip"><b>✓</b>Editable</span></div></div><div class="shot" style="left:960px;top:170px;height:740px;"><img src="../../images/report-a-problem.png" style="height:100%;width:auto"></div></div></div>
+<div class="slide" id="s6"><div class="stage"><div class="grid"></div>
+ <div class="center"><img class="biglogo" src="../src/logo.svg"><h1>ADB Wi&#8209;Fi Doctor</h1>
+ <p class="sub">Free &amp; open source for Android Studio and IntelliJ</p>
+ <div class="cta">Get it on JetBrains Marketplace</div>
+ <p class="url">plugins.jetbrains.com/plugin/37118</p></div></div></div>
+</body></html>
