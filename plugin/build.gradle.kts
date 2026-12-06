@@ -100,7 +100,6 @@ val writeVersion = tasks.register("writeVersion") {
 }
 
 tasks.processResources {
-    from(rootDir.resolve("../adb-doctor.sh")) { into("adbdoctor") }
     from(generatedResources) // the plugin reads its own version without internal platform APIs
     dependsOn(writeVersion)
 }
@@ -117,4 +116,10 @@ tasks.named<org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask>("runIde") {
     jvmArgumentProviders += CommandLineArgumentProvider {
         listOf("-Didea.trust.all.projects=true", "-Djb.consents.confirmation.enabled=false", "-Djb.privacy.policy.text=<!--999.999-->")
     }
+}
+
+// `./gradlew test --tests '*HostSmokeTest*' -Psmoke` prints what the real OS checks find on this machine (read-only).
+tasks.test {
+    if (providers.gradleProperty("smoke").isPresent) systemProperty("adbdoctor.smoke", "true")
+    testLogging { showStandardStreams = providers.gradleProperty("smoke").isPresent }
 }

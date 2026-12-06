@@ -31,7 +31,7 @@ class PairCard(
 
     init {
         border = JBUI.Borders.compound(IdeBorderFactory.createRoundedBorder(), JBUI.Borders.empty(10))
-        add(boldLabel("Pair this Mac with the phone", JBFont.regular().asBold()))
+        add(boldLabel("Pair this ${com.redfox.adbdoctor.engine.DoctorEngine.host.computer} with the phone", JBFont.regular().asBold()))
         add(
             wrappingText(
                 "On the phone open Settings › Developer options › Wireless debugging › " +

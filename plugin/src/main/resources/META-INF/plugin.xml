@@ -9,7 +9,7 @@
     <h3>What it does</h3>
     <ul>
       <li><b>One-click doctor</b>: checks adb, the adb server, Wi-Fi discovery (mDNS), pairing, the network, VPN,
-          firewall and the macOS Local Network permission in order, and fixes what it can (restarts a stale adb
+          firewall and the OS settings that block local network access in order, and fixes what it can (restarts a stale adb
           server, reconnects, connects every phone it finds).</li>
       <li><b>Pinpoints a lost pairing</b>: it probes the phone's port to tell a lost pairing apart from a changed port
           or a network that drops traffic.</li>
@@ -21,7 +21,7 @@
     </ul>
 
     <p>Open the <b>ADB Wi-Fi Doctor</b> tool window on the right, or go to <b>Tools › ADB Wi-Fi Doctor</b>.
-    Runs on macOS. Windows and Linux support is coming soon. It needs adb (Android SDK Platform Tools).</p>
+    Runs on macOS, Windows and Linux. It needs adb (Android SDK Platform Tools).</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

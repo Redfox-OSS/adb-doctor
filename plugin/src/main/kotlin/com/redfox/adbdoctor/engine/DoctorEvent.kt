@@ -1,7 +1,8 @@
 package com.redfox.adbdoctor.engine
 
 /**
- * One line of `adb-doctor.sh --machine` output. The format is documented in docs/PROTOCOL.md;
+ * What the doctor found, one event at a time. The plugin's [Doctor] emits these directly; adb-doctor.sh prints the
+ * same events as lines with --machine. The format is documented in docs/PROTOCOL.md;
  * keep the two in sync.
  */
 sealed interface DoctorEvent {
@@ -28,6 +29,7 @@ sealed interface DoctorEvent {
         USB_TO_WIFI("usb_to_wifi"),
         LOCAL_NETWORK("local_network"),
         FIREWALL_SETTINGS("firewall_settings"),
+        NETWORK_PROFILE("network_profile"),
         ENABLE_WIRELESS_DEBUGGING("enable_wireless_debugging"),
         UNKNOWN(""),
         ;

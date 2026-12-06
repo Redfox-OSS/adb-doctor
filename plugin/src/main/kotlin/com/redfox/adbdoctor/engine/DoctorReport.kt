@@ -92,7 +92,7 @@ class DoctorReport {
     }
 }
 
-/** The checks, in the order the script runs them. Steps a run never reaches show as skipped. */
+/** The checks, in the order the doctor runs them. Steps a run never reaches show as skipped. */
 object StepCatalog {
     data class Entry(val id: String, val title: String, val description: String)
 
@@ -104,7 +104,7 @@ object StepCatalog {
         Entry("connect", "Connect", "Connects to every advertised phone"),
         Entry("pairing", "Pairing", "Detects a lost pairing"),
         Entry("network", "Network", "Subnet, VPN and firewall"),
-        Entry("permission", "macOS Local Network permission", "Android Studio needs it to reach the phone"),
+        Entry("permission", "Local network access", "OS settings that can block access to the phone"),
         Entry("router", "Router", "Client isolation"),
         Entry("usb", "USB fallback", "Switches a USB phone to Wi-Fi"),
     )

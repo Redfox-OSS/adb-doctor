@@ -1,7 +1,6 @@
 package com.redfox.adbdoctor.ui
 
 import com.intellij.icons.AllIcons
-import com.intellij.ide.BrowserUtil
 import com.intellij.ide.ui.laf.darcula.ui.DarculaButtonUI
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationInfo
@@ -26,7 +25,8 @@ import com.redfox.adbdoctor.engine.DoctorEvent.ActionKind
 import com.redfox.adbdoctor.engine.DoctorEvent.Level
 import com.redfox.adbdoctor.engine.DoctorEvent.Outcome
 import com.redfox.adbdoctor.engine.DoctorReport
-import com.redfox.adbdoctor.engine.DoctorScript
+import com.redfox.adbdoctor.engine.Doctor
+import com.redfox.adbdoctor.engine.DoctorEngine
 import com.redfox.adbdoctor.engine.ProblemReport
 import com.redfox.adbdoctor.engine.StepState
 import com.redfox.adbdoctor.engine.StepStatus
@@ -56,7 +56,8 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     private var report = DoctorReport()
     private var hasRun = false
     private var fixMode = true
-    private var run: DoctorScript.Run? = null
+    private var run: DoctorEngine.Run? = null
+    private val host = DoctorEngine.host
     private var busy: String? = null
     private var activity: List<DoctorEvent.Log> = emptyList()
     private var devices: List<DoctorEvent.Device> = emptyList()
@@ -113,7 +114,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     // ---------- public entry points (Tools menu) ----------
 
     fun runDoctor(fix: Boolean) {
-        if (run != null || busy != null || !SystemInfo.isMac) return
+        if (run != null || busy != null) return
         report = DoctorReport()
         hasRun = true
         fixMode = fix
@@ -121,9 +122,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         expanded.clear()
         busy = if (fix) "Diagnosing and fixing…" else "Checking…"
         renderAll()
-        val args = if (fix) arrayOf("diagnose", "--fix") else arrayOf("diagnose")
-        run = DoctorScript.start(*args, onLine = { line ->
-            val event = DoctorEvent.parse(line) ?: return@start
+        run = DoctorEngine.start("diagnose", fix, onEvent = { event ->
             onEdt { report.apply(event); renderSteps(); renderFixes(); renderHeader() }
         }, onExit = {
             onEdt {
@@ -137,7 +136,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
                 }
                 if (!maybeOpenPairing()) scrollIntoView(headerView)
             }
-        })
+        }) { diagnose(); true }
     }
 
     private fun closePairing() {
@@ -168,13 +167,13 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     fun restartServer() {
         val ok = Messages.showOkCancelDialog(
             project,
-            "Restarting the adb server drops every adb connection on this Mac for a moment, including running debug sessions and installs.",
+            "Restarting the adb server drops every adb connection on this ${host.computer} for a moment, including running debug sessions and installs.",
             "Restart adb Server",
             "Restart",
             Messages.getCancelButton(),
             Messages.getWarningIcon(),
         )
-        if (ok == Messages.OK) command("Restarting the adb server…", "restart") { success -> if (success) runDoctor(fix = true) }
+        if (ok == Messages.OK) command("Restarting the adb server…", { restart() }) { success -> if (success) runDoctor(fix = true) }
     }
 
     fun connectByIp(prefix: String) {
@@ -203,15 +202,17 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             Messages.getCancelButton(),
             Messages.getQuestionIcon(),
         )
-        if (ok == Messages.OK) command("Disconnecting…", "disconnect", d.serial) {}
+        if (ok == Messages.OK) command("Disconnecting…", { disconnect(d.serial) }) {}
     }
 
-    private fun connect(address: String) = command("Connecting to $address…", "connect", address) { success ->
+    private fun connect(address: String) = command("Connecting to $address…", { connect(address) }) { success ->
         if (success) runDoctor(fix = true) else if (activity.any { it.text.contains("pairing is lost") }) openPairing()
     }
 
     private fun pair(hostPort: String, code: CharArray) {
-        command("Pairing with $hostPort…", "pair", hostPort, stdin = code) { success ->
+        val secret = code.copyOf() // the form clears its copy now; this one is wiped once adb has read it
+        code.fill(' ')
+        command("Pairing with $hostPort…", { try { pair(hostPort, secret) } finally { secret.fill(' ') } }) { success ->
             if (success) {
                 pairCard.isVisible = false
                 runDoctor(fix = true)
@@ -220,27 +221,25 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
                 pairCard.showError(activity.lastOrNull { it.level == Level.FAIL }?.text ?: "Pairing failed")
             }
         }
-        code.fill(' ')
     }
 
-    /** Runs a one-off script command, shows its output under the header, then calls [then] on the EDT. */
-    private fun command(label: String, vararg args: String, stdin: CharArray? = null, then: (Boolean) -> Unit) {
+    /** Runs a one-off doctor command, shows its output under the header, then calls [then] on the EDT. */
+    private fun command(label: String, task: Doctor.() -> Boolean, then: (Boolean) -> Unit) {
         if (run != null || busy != null) return
         busy = label
         activity = emptyList()
         renderAll()
-        run = DoctorScript.start(*args, stdin = stdin, onLine = { line ->
-            val event = DoctorEvent.parse(line) as? DoctorEvent.Log ?: return@start
-            onEdt { activity = activity + event; renderHeader() }
-        }, onExit = { code ->
+        run = DoctorEngine.start(label, onEvent = { event ->
+            if (event is DoctorEvent.Log) onEdt { activity = activity + event; renderHeader() }
+        }, onExit = { success ->
             onEdt {
                 run = null
                 busy = null
                 renderAll()
                 refreshDevices()
-                then(code == 0)
+                then(success)
             }
-        })
+        }, task = task)
     }
 
     private fun cancelRun() {
@@ -248,10 +247,10 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     }
 
     private fun refreshDevices() {
-        if (run != null || !SystemInfo.isMac || !refreshing.compareAndSet(false, true)) return
+        if (run != null || !refreshing.compareAndSet(false, true)) return
         ApplicationManager.getApplication().executeOnPooledThread {
             try {
-                val events = DoctorScript.collect("devices", timeoutSeconds = 20)
+                val events = DoctorEngine.collect { listDevices() }
                 onEdt {
                     devicesLoaded = true
                     devicesError = events.filterIsInstance<DoctorEvent.Error>().firstOrNull()?.text
@@ -295,7 +294,6 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         val wifiDevices = devices.filter { it.transport == DoctorEvent.Transport.WIFI && it.state == "device" }
         val result = report.result
         val (icon, title, subtitle) = when {
-            !SystemInfo.isMac -> Triple(DoctorIcons.of(StepStatus.WARN), "macOS only for now", "The checks use macOS tools for now. Windows and Linux support is coming soon.")
             busy != null -> Triple(DoctorIcons.of(StepStatus.RUNNING), busy!!, runningStepText())
             result?.outcome == Outcome.CONNECTED -> Triple(DoctorIcons.of(StepStatus.OK), "Connected", result.text)
             result?.outcome == Outcome.NO_ADB -> Triple(DoctorIcons.of(StepStatus.FAIL), "adb is not installed", "Install Platform Tools from Settings › Languages & Frameworks › Android SDK › SDK Tools.")
@@ -309,9 +307,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         headerView.add(
             JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
                 isOpaque = false
-                if (!SystemInfo.isMac) {
-                    add(link("Report a problem…") { reportProblem() })
-                } else if (busy != null) {
+                if (busy != null) {
                     add(stopButton)
                 } else {
                     add(runButton)
@@ -357,7 +353,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
 
     private fun fixRow(action: DoctorEvent.Action): JComponent {
         val (text, button) = when (action.kind) {
-            ActionKind.PAIR -> "The phone no longer trusts this Mac. Pair again with the code on the phone." to
+            ActionKind.PAIR -> "The phone no longer trusts this ${host.computer}. Pair again with the code on the phone." to
                 JButton("Pair…").apply { addActionListener { openPairing(action.arg) } }
             ActionKind.RESTART -> "Restart the adb server to refresh discovery." to
                 JButton("Restart adb").apply { addActionListener { restartServer() } }
@@ -368,11 +364,11 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             ActionKind.RECONNECT -> "Reconnect ${action.arg}, which is offline." to
                 JButton("Fix").apply { addActionListener { runDoctor(fix = true) } }
             ActionKind.USB_TO_WIFI -> "A phone is plugged in by USB. Switch it to Wi-Fi." to
-                JButton("Switch to Wi-Fi").apply { addActionListener { command("Switching to Wi-Fi…", "usb-to-wifi") { if (it) runDoctor(fix = true) } } }
-            ActionKind.LOCAL_NETWORK -> "Allow Android Studio under Privacy & Security › Local Network (macOS blocks LAN access per app)." to
-                JButton("Open Settings").apply { addActionListener { BrowserUtil.browse(LOCAL_NETWORK_URL) } }
-            ActionKind.FIREWALL_SETTINGS -> "Turn off 'Block all incoming connections' in the macOS firewall." to
-                JButton("Open Settings").apply { addActionListener { BrowserUtil.browse(FIREWALL_URL) } }
+                JButton("Switch to Wi-Fi").apply { addActionListener { command("Switching to Wi-Fi…", { usbToWifi() }) { if (it) runDoctor(fix = true) } } }
+            ActionKind.LOCAL_NETWORK, ActionKind.FIREWALL_SETTINGS, ActionKind.NETWORK_PROFILE -> {
+                val (text, label) = host.settingsFix(action.kind) ?: return JPanel()
+                text to JButton(label).apply { addActionListener { openSettings(action.kind) } }
+            }
             ActionKind.ENABLE_WIRELESS_DEBUGGING -> "On the phone: Developer options › Wireless debugging. Turn it on (or off and on) and keep the phone on the same Wi-Fi." to
                 JButton("Run Again").apply { addActionListener { runDoctor(fix = true) } }
             ActionKind.UNKNOWN -> return JPanel()
@@ -403,7 +399,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             else -> devicesView.add(
                 secondaryText(
                     "No phones found. On the phone turn on Developer options › Wireless debugging, " +
-                        "on the same Wi-Fi as this Mac. It appears here within a few seconds.",
+                        "on the same Wi-Fi as this ${host.computer}. It appears here within a few seconds.",
                 ),
             )
         }
@@ -423,7 +419,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             d.state == "offline" -> JButton("Reconnect").apply { addActionListener { runDoctor(fix = true) } }
             d.state == "unauthorized" && wifi -> JButton("Pair…").apply { addActionListener { openPairing() } }
             wifi && d.state == "device" -> link("Disconnect") { disconnect(d) }
-            !wifi && d.state == "device" -> link("Switch to Wi-Fi") { command("Switching to Wi-Fi…", "usb-to-wifi") { if (it) runDoctor(fix = true) } }
+            !wifi && d.state == "device" -> link("Switch to Wi-Fi") { command("Switching to Wi-Fi…", { usbToWifi() }) { if (it) runDoctor(fix = true) } }
             else -> null
         }
         return itemRow(if (wifi) DoctorIcons.Wifi else DoctorIcons.Usb, displayName(d), detail, stateText, color, button)
@@ -550,11 +546,13 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             "Pair with code…" to { openPairing() },
             "Connect by IP…" to { connectByIp("") },
             "Restart adb server…" to { restartServer() },
-            "Switch USB phone to Wi-Fi" to { command("Switching to Wi-Fi…", "usb-to-wifi") { if (it) runDoctor(fix = true) } },
-            "Open Local Network settings" to { BrowserUtil.browse(LOCAL_NETWORK_URL) },
-            "Copy report" to { copyReport() },
-            "Report a problem…" to { reportProblem() },
+            "Switch USB phone to Wi-Fi" to { command("Switching to Wi-Fi…", { usbToWifi() }) { if (it) runDoctor(fix = true) } },
         )
+        listOf(ActionKind.LOCAL_NETWORK to "Open Local Network settings", ActionKind.NETWORK_PROFILE to "Open network profile settings")
+            .filter { host.settingsFix(it.first) != null }
+            .forEach { (kind, label) -> items[label] = { openSettings(kind) } }
+        items["Copy report"] = { copyReport() }
+        items["Report a problem…"] = { reportProblem() }
         button.addActionListener {
             val step = object : BaseListPopupStep<String>(null, items.keys.toList()) {
                 override fun onChosen(selectedValue: String, finalChoice: Boolean): PopupStep<*>? {
@@ -565,6 +563,10 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             JBPopupFactory.getInstance().createListPopup(step).show(RelativePoint.getSouthWestOf(button))
         }
         return button
+    }
+
+    private fun openSettings(kind: ActionKind) {
+        ApplicationManager.getApplication().executeOnPooledThread { host.openSettings(kind) }
     }
 
     private fun copyReport() {
@@ -631,7 +633,5 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     companion object {
         const val PLUGIN_ID = "com.redfox.adbdoctor"
         private const val POLL_MS = 4_000
-        const val LOCAL_NETWORK_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"
-        const val FIREWALL_URL = "x-apple.systempreferences:com.apple.preference.security?Firewall"
     }
 }
