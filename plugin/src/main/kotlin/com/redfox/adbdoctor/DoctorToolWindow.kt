@@ -60,3 +60,7 @@ class ConnectByIpAction : DoctorAction() {
 class RestartServerAction : DoctorAction() {
     override fun perform(panel: DoctorPanel) = panel.restartServer()
 }
+
+class ReportProblemAction : DoctorAction() {
+    override fun perform(panel: DoctorPanel) = panel.reportProblem()
+}

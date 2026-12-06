@@ -4,6 +4,8 @@ import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
 import com.intellij.ide.ui.laf.darcula.ui.DarculaButtonUI
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationInfo
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.ide.CopyPasteManager
@@ -25,6 +27,7 @@ import com.redfox.adbdoctor.engine.DoctorEvent.Level
 import com.redfox.adbdoctor.engine.DoctorEvent.Outcome
 import com.redfox.adbdoctor.engine.DoctorReport
 import com.redfox.adbdoctor.engine.DoctorScript
+import com.redfox.adbdoctor.engine.ProblemReport
 import com.redfox.adbdoctor.engine.StepState
 import com.redfox.adbdoctor.engine.StepStatus
 import java.awt.BorderLayout
@@ -94,6 +97,13 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         content.add(devicesView)
         content.add(section("Checks", link("Copy report") { copyReport() }))
         content.add(stepsView)
+        content.add(
+            JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+                isOpaque = false
+                border = JBUI.Borders.emptyTop(16)
+                add(link("Report a problem…") { reportProblem() })
+            },
+        )
         add(JBScrollPane(content).apply { border = JBUI.Borders.empty(); viewportBorder = null }, BorderLayout.CENTER)
         renderAll()
         pollTimer.initialDelay = 0
@@ -103,7 +113,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     // ---------- public entry points (Tools menu) ----------
 
     fun runDoctor(fix: Boolean) {
-        if (run != null || busy != null) return
+        if (run != null || busy != null || !SystemInfo.isMac) return
         report = DoctorReport()
         hasRun = true
         fixMode = fix
@@ -141,6 +151,18 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         pairCard.open(address)
         revalidateAll()
         scrollIntoView(pairCard)
+    }
+
+    fun reportProblem() {
+        val context = ProblemReport.Context(
+            pluginVersion = DoctorPanel::class.java.getResource("/adbdoctor/version.txt")?.readText()?.trim() ?: "?",
+            ideName = ApplicationInfo.getInstance().fullApplicationName,
+            osName = "${SystemInfo.OS_NAME} ${SystemInfo.OS_VERSION}",
+            userName = System.getProperty("user.name").orEmpty(),
+            homeDir = System.getProperty("user.home").orEmpty(),
+        )
+        val snapshot = report.takeIf { hasRun }
+        ReportDialog(project) { what -> ProblemReport.build(context, snapshot, devices, services, what) }.show()
     }
 
     fun restartServer() {
@@ -226,7 +248,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     }
 
     private fun refreshDevices() {
-        if (run != null || !refreshing.compareAndSet(false, true)) return
+        if (run != null || !SystemInfo.isMac || !refreshing.compareAndSet(false, true)) return
         ApplicationManager.getApplication().executeOnPooledThread {
             try {
                 val events = DoctorScript.collect("devices", timeoutSeconds = 20)
@@ -273,6 +295,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         val wifiDevices = devices.filter { it.transport == DoctorEvent.Transport.WIFI && it.state == "device" }
         val result = report.result
         val (icon, title, subtitle) = when {
+            !SystemInfo.isMac -> Triple(DoctorIcons.of(StepStatus.WARN), "macOS only for now", "The checks use macOS tools (dns-sd, ipconfig, scutil). Windows and Linux support is planned.")
             busy != null -> Triple(DoctorIcons.of(StepStatus.RUNNING), busy!!, runningStepText())
             result?.outcome == Outcome.CONNECTED -> Triple(DoctorIcons.of(StepStatus.OK), "Connected", result.text)
             result?.outcome == Outcome.NO_ADB -> Triple(DoctorIcons.of(StepStatus.FAIL), "adb is not installed", "Install Platform Tools from Settings › Languages & Frameworks › Android SDK › SDK Tools.")
@@ -286,7 +309,9 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
         headerView.add(
             JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
                 isOpaque = false
-                if (busy != null) {
+                if (!SystemInfo.isMac) {
+                    add(link("Report a problem…") { reportProblem() })
+                } else if (busy != null) {
                     add(stopButton)
                 } else {
                     add(runButton)
@@ -297,6 +322,9 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
                 }
             },
         )
+        if (result != null && result.outcome != Outcome.CONNECTED && busy == null) {
+            headerView.add(link("Still stuck? Report a problem…") { reportProblem() })
+        }
         if (activity.isNotEmpty()) {
             val box = JPanel(VerticalLayout(JBUI.scale(2))).apply { isOpaque = false }
             activity.filter { it.level != Level.DETAIL }.forEach { box.add(logLine(it)) }
@@ -525,6 +553,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
             "Switch USB phone to Wi-Fi" to { command("Switching to Wi-Fi…", "usb-to-wifi") { if (it) runDoctor(fix = true) } },
             "Open Local Network settings" to { BrowserUtil.browse(LOCAL_NETWORK_URL) },
             "Copy report" to { copyReport() },
+            "Report a problem…" to { reportProblem() },
         )
         button.addActionListener {
             val step = object : BaseListPopupStep<String>(null, items.keys.toList()) {
@@ -600,6 +629,7 @@ class DoctorPanel(private val project: Project) : JPanel(BorderLayout()), Dispos
     }
 
     companion object {
+        const val PLUGIN_ID = "com.redfox.adbdoctor"
         private const val POLL_MS = 4_000
         const val LOCAL_NETWORK_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"
         const val FIREWALL_URL = "x-apple.systempreferences:com.apple.preference.security?Firewall"
