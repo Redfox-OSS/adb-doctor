@@ -64,7 +64,7 @@ The plugin is in `plugin/`. It ships `adb-doctor.sh` inside the jar, so the IDE 
    The zip is written to `plugin/build/distributions/adb-wifi-doctor-1.0.0.zip`.
 2. In Android Studio, go to **Settings › Plugins › ⚙ › Install Plugin from Disk…**, pick the zip, and restart when it asks.
 
-The build compiles against your local Android Studio install (set in `plugin/gradle.properties` as `ideLocalPath`), so nothing large is downloaded. Use Studio's own JBR as `JAVA_HOME`, because recent Studio builds need Java 25 to compile against. The plugin targets build 243 (2024.3) and newer.
+The build compiles against your local Android Studio install (`~/Applications/Android Studio.app` by default; pass `-PideLocalPath=...` for another location), so nothing large is downloaded. Use Studio's own JBR as `JAVA_HOME`, because recent Studio builds need Java 25 to compile against. The plugin targets build 243 (2024.3) and newer.
 
 ### Use
 

@@ -15,7 +15,10 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        local(providers.gradleProperty("ideLocalPath"))
+        local(
+            providers.gradleProperty("ideLocalPath")
+                .orElse("${System.getProperty("user.home")}/Applications/Android Studio.app"),
+        )
     }
 }
 
