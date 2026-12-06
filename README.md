@@ -6,7 +6,18 @@ Android Studio plugin (**ADB Wi-Fi Doctor**) and as a terminal script, and both 
 When a phone won't connect, press **Run Doctor**. It works through the usual causes in order, fixes what it can, and
 when only you can act (pairing, a setting on the phone, a macOS permission) it shows a button that does exactly that.
 
+<p>
+  <img src="docs/images/needs-you.png" width="380" alt="The doctor found a lost pairing: the Needs you card, the pairing form and the devices list">
+  &nbsp;
+  <img src="docs/images/connected.png" width="380" alt="Connected over Wi-Fi, with every check passed">
+</p>
+
 ## Install the plugin
+
+In Android Studio (or any IntelliJ IDE), go to **Settings › Plugins › Marketplace**, search for **ADB Wi-Fi Doctor**,
+and install it.
+
+Or install it by hand:
 
 1. Download `adb-wifi-doctor-x.y.z.zip` from the [latest release](https://github.com/Redfox-OSS/adb-doctor/releases),
    or build it yourself (see [Maintaining](docs/MAINTAINING.md)).
@@ -29,6 +40,15 @@ Open **ADB Wi-Fi Doctor** from the right-hand tool window bar (the phone with Wi
   server, Switch USB phone to Wi-Fi, Local Network settings, and Copy report.
 
 The pairing code is masked, passed to adb once through stdin, and cleared. It is never stored or logged.
+
+## Report a problem
+
+If the doctor can't fix it, click **Report a problem…** (under the buttons, at the bottom of the panel, or in
+**Tools › ADB Wi-Fi Doctor**). Describe what happened and it opens your mail app with a report of what each check
+found. The report leaves out your user name, home folder, Wi-Fi name and device serial numbers, and the dialog shows
+exactly what will be sent before anything leaves your Mac.
+
+<img src="docs/images/report-a-problem.png" width="560" alt="The Report a problem dialog, showing the anonymised report">
 
 ## What it checks
 

@@ -5,6 +5,20 @@ for its version under "What's New" in Settings › Plugins.
 
 ## [Unreleased]
 
+### Added
+
+- **Report a problem…** in the panel and the Tools menu. It opens your mail app with an anonymised report (no user
+  name, Wi-Fi name or device serials) and shows you exactly what it will send first.
+- Plugin logo, and the details JetBrains Marketplace needs to list the plugin.
+
+### Changed
+
+- On Windows and Linux the panel now says it supports macOS only, instead of running checks that can't work there.
+
+### Fixed
+
+- The plugin no longer uses IntelliJ internal APIs, so it passes the Marketplace compatibility check.
+
 ## [2.0.0] - 2026-12-06
 
 ### Added
