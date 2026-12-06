@@ -203,7 +203,7 @@ valid_hostport() { printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-
 # Wait for adb's discovery to list a connect service (a fresh server needs a few seconds).
 await_services() {
   local i
-  for i in 1 2 3 4; do
+  for _ in 1 2 3 4; do
     refresh_services
     [ -n "$CONNECT_SERVICES" ] && return 0
     sleep "${ADB_DOCTOR_TEST_WAIT:-2}"
@@ -294,7 +294,7 @@ EOF
     fixed "Paired with $target"
     # The phone advertises its connect port after pairing; adb usually auto-connects within seconds.
     local i c
-    for i in 1 2 3 4 5; do
+    for _ in 1 2 3 4 5; do
       sleep 2; refresh_devices
       wifi_connected && { ok "Device connected"; return 0; }
       refresh_services

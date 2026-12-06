@@ -2,7 +2,7 @@
 # Scenario tests for adb-doctor.sh. Uses tests/fake-adb, so no real adb server or phone is touched.
 #   tests/run.sh            run everything
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 DOCTOR=./adb-doctor.sh
 PASS=0; FAIL=0
 LOG=$(mktemp)
