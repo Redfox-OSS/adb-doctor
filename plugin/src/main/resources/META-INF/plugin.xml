@@ -1,18 +1,27 @@
 <idea-plugin>
     <id>com.redfox.adbdoctor</id>
     <name>ADB Wi-Fi Doctor</name>
-    <vendor url="https://github.com/Redfox-OSS/adb-doctor">Redfox OSS</vendor>
+    <vendor email="hello@debayan.space" url="https://debayan.space">Debayan</vendor>
     <description><![CDATA[
-    One click to get a phone connected over wireless debugging (adb over Wi-Fi) on macOS.
+    <p>Phone not showing up over wireless debugging? Press <b>Run Doctor</b>. It finds why your Android phone
+    won't connect over Wi-Fi, fixes what it can, and tells you the one thing to do on the phone when it can't.</p>
+
+    <h3>What it does</h3>
     <ul>
-      <li><b>Run Doctor</b> checks adb, the adb server, Wi-Fi discovery, pairing, the network, VPN, firewall and the
-          macOS Local Network permission in order, fixes what it can, and tells you the one thing to do on the phone
-          when it can't.</li>
-      <li>Lists every connected phone and every phone that can be connected, with Connect and Pair buttons.</li>
-      <li>Pairing is a form in the panel: the address is filled in from the phone; the 6-digit code is never stored.</li>
-      <li>Runs the same <code>adb-doctor.sh</code> you can use from a terminal.</li>
+      <li><b>One-click doctor</b>: checks adb, the adb server, Wi-Fi discovery (mDNS), pairing, the network, VPN,
+          firewall and the macOS Local Network permission in order, and fixes what it can (restarts a stale adb
+          server, reconnects, connects every phone it finds).</li>
+      <li><b>Pinpoints a lost pairing</b>: it probes the phone's port to tell a lost pairing apart from a changed port
+          or a network that drops traffic.</li>
+      <li><b>Pair without the terminal</b>: the pairing form fills in the phone's address for you. You type the
+          6-digit code, which is never stored.</li>
+      <li><b>Devices list</b>: every connected phone (Wi-Fi or USB) and every phone that can be connected, with
+          Connect, Pair, Reconnect and Switch to Wi-Fi buttons.</li>
+      <li><b>Connect by IP</b> for routers that block discovery, and <b>USB to Wi-Fi</b> as a fallback.</li>
     </ul>
-    Open the <b>ADB Wi-Fi Doctor</b> tool window on the right, or <b>Tools › ADB Wi-Fi Doctor</b>.
+
+    <p>Open the <b>ADB Wi-Fi Doctor</b> tool window on the right, or go to <b>Tools › ADB Wi-Fi Doctor</b>.
+    macOS only for now; it needs adb (Android SDK Platform Tools).</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
@@ -37,6 +46,9 @@
                     text="Connect by IP…" description="Connect to the IP:port shown on the phone"/>
             <action id="AdbWifiDoctor.Restart" class="com.redfox.adbdoctor.RestartServerAction"
                     text="Restart adb Server…" description="adb kill-server and start-server"/>
+            <separator/>
+            <action id="AdbWifiDoctor.Report" class="com.redfox.adbdoctor.ReportProblemAction"
+                    text="Report a Problem…" description="Email an anonymised report to the developer"/>
         </group>
     </actions>
 </idea-plugin>
